@@ -34,6 +34,7 @@ export interface ClientWithCounts extends Client {
 }
 
 export interface DevisItem {
+  lineType?: 'supply' | 'labor' | 'service' | 'travel' | 'discount';
   id?: string;
   designation: string;
   description?: string;
@@ -61,6 +62,7 @@ export interface Devis {
 }
 
 export interface InvoiceItem {
+  lineType?: 'supply' | 'labor' | 'service' | 'travel' | 'discount';
   id?: string;
   designation: string;
   description?: string;

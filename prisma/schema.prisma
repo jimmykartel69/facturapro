@@ -147,6 +147,7 @@ model DevisItem {
   quantity    Float
   unit        String   @default("unité")
   unitPrice   Float
+  lineType    String   @default("service")
   tvaRate     Float    @default(20)
   createdAt   DateTime @default(now())
 
@@ -190,6 +191,7 @@ model InvoiceItem {
   quantity    Float
   unit        String   @default("unité")
   unitPrice   Float
+  lineType    String   @default("service")
   tvaRate     Float    @default(20)
   createdAt   DateTime @default(now())
 

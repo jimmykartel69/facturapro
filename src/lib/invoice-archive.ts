@@ -11,7 +11,7 @@ export interface InvoiceArchiveSnapshot {
     globalDiscount: number; siteReference: string | null;
     notes: string | null; devisNumber: string | null;
     items: Array<{
-      designation: string; description: string | null;
+      lineType?: string; designation: string; description: string | null;
       quantity: number; unit: string; unitPrice: number; tvaRate: number;
     }>;
   };
@@ -89,6 +89,7 @@ export function makeInvoiceSnapshot(invoice: InvoiceWithClient, company: Company
       notes: invoice.notes ?? null,
       devisNumber: invoice.devis?.number ?? null,
       items: invoice.items.map(item => ({
+        lineType: item.lineType ?? 'service',
         designation: item.designation,
         description: item.description,
         quantity: item.quantity,

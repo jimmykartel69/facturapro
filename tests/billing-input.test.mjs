@@ -21,3 +21,26 @@ test('negative or non finite amounts, invalid item collections rejected', () => 
   ];
   for (const entry of invalid) assert.equal(parseBillingItems(entry).ok, false);
 });
+
+test('typed discount accepted with a positive matching base', () => {
+  const result = parseBillingItems([example, { ...example, designation: 'Déplacement offert', lineType: 'discount', unitPrice: -30 }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.items[1].lineType, 'discount');
+  assert.equal(result.items[1].unitPrice, -30);
+  assert.equal(result.items[0].lineType, 'service');
+});
+
+test('discount sign, type and taxable balance are enforced', () => {
+  const discount = { ...example, lineType: 'discount', unitPrice: -30 };
+  for (const items of [
+    [example, { ...discount, lineType: 'travel' }],
+    [example, { ...discount, lineType: 'unknown' }],
+    [example, { ...discount, unitPrice: 30 }],
+    [example, { ...discount, unitPrice: 0 }],
+    [example, { ...discount, unitPrice: -86 }],
+    [example, { ...discount, tvaRate: 20 }],
+    [discount],
+  ]) assert.equal(parseBillingItems(items).ok, false);
+  assert.equal(parseBillingItems([example, { ...discount, tvaRate: 20 }], true).ok, true);
+  assert.equal(parseBillingItems([example, { ...discount, unitPrice: -85 }]).ok, true);
+});
