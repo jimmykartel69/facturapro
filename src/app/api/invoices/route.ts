@@ -250,7 +250,7 @@ export async function POST(request: NextRequest) {
 
       if (devisIdRaw) {
         await tx.devis.update({
-          where: { id: devisIdRaw },
+          where: { id: devisIdRaw, userId:user.id, signatureLocked:false },
           data: { status: 'converted' },
         });
       }

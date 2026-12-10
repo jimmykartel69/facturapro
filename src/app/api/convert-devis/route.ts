@@ -32,6 +32,8 @@ export async function POST(request: NextRequest) {
         throw new Error('DEVIS_ALREADY_CONVERTED');
       }
 
+      const locked = await tx.devis.updateMany({where:{id:devis.id,userId:user.id,updatedAt:devis.updatedAt,OR:[{signatureLocked:false},{signatureLocked:true,status:'accepted'}]},data:{status:'converted'}});
+      if(locked.count!==1) throw Error('SIGNATURE_PENDING');
       const sequence = await tx.user.update({
         where: { id: user.id },
         data: { nextInvoiceNumber: { increment: 1 } },
@@ -103,6 +105,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Convert devis error:', error);
     if (error instanceof Error) {
+      if (error.message === 'SIGNATURE_PENDING') return NextResponse.json({error:'Demande de signature en cours ou devis modifié.'},{status:409});
       if (error.message === 'DEVIS_NOT_FOUND') {
         return NextResponse.json({ error: 'Devis non trouvé' }, { status: 404 });
       }
