@@ -45,6 +45,7 @@ export interface DevisItem {
 }
 
 export interface Devis {
+  signatureLocked?: boolean;
   siteReference?: string | null;
   id: string;
   number: string;

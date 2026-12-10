@@ -50,7 +50,7 @@ interface AppState {
 
   createDevis: (data: Record<string, unknown>) => Promise<string | null>;
   updateDevis: (id: string, data: Record<string, unknown>) => Promise<string | null>;
-  deleteDevis: (id: string) => Promise<string | null>;
+  deleteDevis: (id: string, confirmation?: string) => Promise<string | null>;
   convertDevisToInvoice: (devisId: string) => Promise<string | null>;
 
   createInvoice: (data: Record<string, unknown>) => Promise<string | null>;
@@ -363,11 +363,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  deleteDevis: async (id) => {
+  deleteDevis: async (id, confirmation) => {
     const account = get().user?.id;
     const version = authenticationVersion;
     try {
-      const res = await fetch(`/api/devis/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/devis/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation }) });
       const result = await res.json();
       if (version !== authenticationVersion || account !== get().user?.id) return "La session a changé. Rechargez la page.";
       if (!res.ok) { get().handleAuthError(res); return result.error || 'Erreur serveur'; }
