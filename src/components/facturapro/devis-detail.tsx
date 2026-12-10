@@ -185,7 +185,7 @@ export function DevisDetail() {
           )}
           <Button variant="outline" size="sm" onClick={handlePdf}>
             <Download className="w-4 h-4 mr-1.5" />
-            PDF
+            {devis.signature?.status==='signed'?'PDF accepté':'PDF'}
           </Button>
           {devis.status === 'draft' && (
             <Button variant="outline" size="sm" onClick={() => handleStatus('sent')} disabled={!!actionLoading}>
@@ -228,7 +228,7 @@ export function DevisDetail() {
           <Button variant="outline" disabled={!!actionLoading} onClick={()=>handleSignature(true)}>Révoquer le lien</Button>
           <Button variant="ghost" onClick={refetchDevis}>Actualiser le statut</Button>
         </>}
-        {devis.signature?.status==='signed'&&<><p className="text-sm font-medium text-green-700">Accepté en ligne par {devis.signature.signerName} le {formatDate(devis.signature.signedAt || '')}.</p><a className="underline text-sm" href={'/api/devis/'+devis.id+'/signature/receipt'}>Télécharger la preuve d’acceptation</a></>}
+        {devis.signature?.status==='signed'&&<><p className="text-sm font-medium text-green-700">Accepté en ligne par {devis.signature.signerName} le {formatDate(devis.signature.signedAt || '')}.</p><a className="underline text-sm" href={'/api/devis/'+devis.id+'/signature/receipt'}>Télécharger la preuve d’acceptation</a><a className="block underline text-sm" href={'/api/devis/'+devis.id+'/pdf?original=1'} target="_blank" rel="noreferrer">Télécharger le PDF original archivé</a></>}
         {signatureLink?.devisId===devis.id&&devis.signature?.status!=='signed'&&<>
           <p className="text-sm text-muted-foreground">Copiez le lien et transmettez le code par un canal distinct (par téléphone, par exemple). Ces informations ne seront plus affichées après avoir quitté la page.</p>
           <div className="break-all text-sm border rounded p-2">{signatureLink.url}</div>
