@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { validToken, verifyCode, sha256, signatureAvailable, MAX_ATTEMPTS } from '@/lib/quote-signature';
+import { validToken, verifyCode, sha256, signatureAvailable, signatureReadable, MAX_ATTEMPTS } from '@/lib/quote-signature';
 import { makeSignatureReceipt } from '@/lib/quote-signature-receipt';
 const headers = {'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'};
 const unavailable=()=>NextResponse.json({error:'Lien indisponible, expiré ou révoqué.'},{status:404,headers});
@@ -8,7 +8,7 @@ export async function GET(_request:NextRequest,{params}:{params:Promise<{token:s
   const {token}=await params;
   if(!validToken(token)) return unavailable();
   const sig=await db.devisSignature.findUnique({where:{tokenHash:sha256(token)},select:{status:true,expiresAt:true,attempts:true,documentNumber:true,companyName:true,cgvVersion:true,signedAt:true,signerName:true}});
-  if(!sig || (sig.status!=='signed' && !signatureAvailable(sig.status,sig.expiresAt,sig.attempts))) return unavailable();
+  if(!sig || !signatureReadable(sig.status,sig.expiresAt,sig.attempts,sig.signedAt)) return unavailable();
   return NextResponse.json({number:sig.documentNumber,company:sig.companyName,hasCgv:!!sig.cgvVersion,expiresAt:sig.expiresAt,signed:sig.status==='signed',signedAt:sig.signedAt,signerName:sig.signerName},{headers});
 }
 export async function POST(request:NextRequest,{params}:{params:Promise<{token:string}>}) {
