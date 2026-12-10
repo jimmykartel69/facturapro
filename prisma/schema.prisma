@@ -126,6 +126,7 @@ model Devis {
   globalDiscount Float @default(0)
   targetTotalTtc Float?
   showEarlyExecutionRequest Boolean @default(false)
+  signatureLocked Boolean @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -133,6 +134,7 @@ model Devis {
   client  Client        @relation(fields: [clientId], references: [id])
   items   DevisItem[]
   invoice Invoice?
+  signature DevisSignature?
 
   @@index([userId])
   @@index([clientId])
@@ -283,4 +285,27 @@ model CgvSnapshotHistory {
 
   @@index([documentType, documentId])
   @@index([userId])
+}
+
+model DevisSignature {
+  id          String @id @default(cuid())
+  devisId     String @unique
+  tokenHash   String @unique
+  codeHash    String
+  status      String @default("pending")
+  attempts    Int @default(0)
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+  documentPdf Bytes
+  documentHash String
+  documentNumber String
+  companyName String
+  cgvVersion  String?
+  cgvContent  String?
+  signedAt    DateTime?
+  signerName  String?
+  signerRole  String?
+  userAgent   String?
+  receiptPdf  Bytes?
+  devis       Devis @relation(fields: [devisId], references: [id], onDelete: Cascade)
 }

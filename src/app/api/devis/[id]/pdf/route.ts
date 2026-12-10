@@ -26,7 +26,9 @@ export async function GET(
       return NextResponse.json({ error: 'Devis non trouvé' }, { status: 404 });
     }
 
-    const pdfBuffer = await generateDevisPDF(devis, user);
+    const frozen = devis.signatureLocked ? await db.devisSignature.findFirst({where:{devisId:id,status:{in:['pending','signed']}},select:{documentPdf:true}}) : null;
+    if (devis.signatureLocked && !frozen) return NextResponse.json({error:'PDF archivé indisponible'},{status:409});
+    const pdfBuffer = frozen ? Buffer.from(frozen.documentPdf) : await generateDevisPDF(devis, user);
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {

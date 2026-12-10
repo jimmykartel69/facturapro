@@ -429,9 +429,11 @@ export async function DELETE(
             id: existing.devisId,
             userId: user.id,
             status: 'converted',
+            signatureLocked: false,
           },
           data: { status: 'sent' },
         });
+        await tx.devis.updateMany({where:{id:existing.devisId,userId:user.id,status:'converted',signatureLocked:true,signature:{is:{status:'signed'}}},data:{status:'accepted'}});
       }
     });
 

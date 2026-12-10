@@ -33,6 +33,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Public signing endpoints are restricted to high-entropy individual tokens.
+  if (/^\/signature\/[a-f0-9]{64}\/?$/.test(pathname) ||
+      /^\/api\/signature\/[a-f0-9]{64}(?:\/(?:pdf|receipt|cgv))?\/?$/.test(pathname)) {
+    const response = NextResponse.next();
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Cache-Control', 'private, no-store');
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return response;
+  }
+
   // Public auth API routes: always pass through
   if (isPublicApi(pathname)) {
     return NextResponse.next();

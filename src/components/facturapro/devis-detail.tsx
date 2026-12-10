@@ -39,6 +39,8 @@ import type { Devis, DevisStatus } from '@/lib/types';
 
 interface DevisDetailFull extends Devis {
   invoice?: { id: string; number: string; status: string } | null;
+  signatureLocked?: boolean;
+  signature?: { status:string; expiresAt:string; attempts:number; signedAt?:string; signerName?:string; signerRole?:string } | null;
 }
 
 export function DevisDetail() {
@@ -58,6 +60,7 @@ export function DevisDetail() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [showDelete, setShowDelete] = useState(false);
+  const [signatureLink,setSignatureLink]=useState<{url:string;code:string;expiresAt:string;devisId:string}|null>(null);
   const fetchIdRef = useRef(0);
 
   useEffect(() => {
@@ -108,6 +111,18 @@ export function DevisDetail() {
     else { setShowDelete(false); setSelectedDevisId(null); }
   };
 
+  const handleSignature = async (revoke=false) => {
+    if(!selectedDevisId)return;
+    const id=selectedDevisId;
+    setActionLoading('signature');
+    try{
+      const r=await fetch('/api/devis/'+id+'/signature',{method:revoke?'DELETE':'POST'});
+      const d=await r.json();
+      if(!r.ok)throw Error(d.error);
+      setSignatureLink(revoke?null:{...d,devisId:id});
+      refetchDevis();
+    }catch(e){alert(e instanceof Error?e.message:'Erreur de signature');}finally{setActionLoading(null);}
+  };
   const handlePdf = () => {
     if (!selectedDevisId) return;
     window.open(`/api/devis/${selectedDevisId}/pdf`, '_blank');
@@ -138,7 +153,7 @@ export function DevisDetail() {
     ? devis.targetTotalTtc
     : Math.round(totals.totalTtc * (1 - devis.globalDiscount / 100) * 100) / 100;
   const discountAmount = totals.totalTtc - finalTotal;
-  const canEdit = devis.status !== 'converted';
+  const canEdit = devis.status !== 'converted' && !devis.signatureLocked;
 
   return (
     <div className="space-y-6">
@@ -178,7 +193,7 @@ export function DevisDetail() {
               Envoyer
             </Button>
           )}
-          {devis.status === 'sent' && (
+          {devis.status === 'sent' && !devis.signatureLocked && (
             <>
               <Button size="sm" onClick={() => handleStatus('accepted')} disabled={!!actionLoading}>
                 {actionLoading === 'accepted' ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Check className="w-4 h-4 mr-1.5" />}
@@ -190,7 +205,7 @@ export function DevisDetail() {
               </Button>
             </>
           )}
-          {(devis.status === 'accepted' || devis.status === 'sent') && (
+          {(devis.status === 'accepted' || (devis.status === 'sent' && !devis.signatureLocked)) && (
             <Button size="sm" onClick={handleConvert} disabled={actionLoading === 'convert'}>
               {actionLoading === 'convert' ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <RefreshCcw className="w-4 h-4 mr-1.5" />}
               Convertir en facture
@@ -204,6 +219,24 @@ export function DevisDetail() {
       </div>
 
       <CgvVersionChoice type="devis" documentId={devis.id} />
+      <Card><CardContent className="p-4 space-y-3">
+        <h3 className="font-semibold">Signature en ligne</h3>
+        {devis.status==='draft'&&<p className="text-sm text-muted-foreground">Marquez le devis comme envoyé pour figer sa version et créer un lien d’acceptation.</p>}
+        {devis.status==='sent'&&!devis.signatureLocked&&<Button disabled={!!actionLoading} onClick={()=>handleSignature()}>Créer un lien de signature</Button>}
+        {devis.signature?.status==='pending'&&<>
+          <p className="text-sm">Demande en cours • valable jusqu’au {formatDate(devis.signature.expiresAt)} • {devis.signature.attempts}/5 erreurs de code.</p>
+          <Button variant="outline" disabled={!!actionLoading} onClick={()=>handleSignature(true)}>Révoquer le lien</Button>
+          <Button variant="ghost" onClick={refetchDevis}>Actualiser le statut</Button>
+        </>}
+        {devis.signature?.status==='signed'&&<><p className="text-sm font-medium text-green-700">Accepté en ligne par {devis.signature.signerName} le {formatDate(devis.signature.signedAt || '')}.</p><a className="underline text-sm" href={'/api/devis/'+devis.id+'/signature/receipt'}>Télécharger la preuve d’acceptation</a></>}
+        {signatureLink?.devisId===devis.id&&devis.signature?.status!=='signed'&&<>
+          <p className="text-sm text-muted-foreground">Copiez le lien et transmettez le code par un canal distinct (par téléphone, par exemple). Ces informations ne seront plus affichées après avoir quitté la page.</p>
+          <div className="break-all text-sm border rounded p-2">{signatureLink.url}</div>
+          <Button variant="outline" onClick={()=>navigator.clipboard.writeText(signatureLink.url)}>Copier le lien WhatsApp</Button>
+          <p className="font-mono font-semibold">Code : {signatureLink.code}</p>
+          <Button variant="outline" onClick={()=>navigator.clipboard.writeText(signatureLink.code)}>Copier le code</Button>
+        </>}
+      </CardContent></Card>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>

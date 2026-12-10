@@ -25,6 +25,7 @@ export async function GET(
         client: true,
         items: { orderBy: { createdAt: 'asc' } },
         invoice: { select: { id: true, number: true, status: true } },
+        signature: { select: { status: true, expiresAt: true, attempts: true, signedAt: true, signerName: true, signerRole: true } },
       },
     });
 
@@ -67,6 +68,7 @@ export async function PUT(
     if (!existing) {
       return NextResponse.json({ error: 'Devis non trouvé' }, { status: 404 });
     }
+    if (existing.signatureLocked) return NextResponse.json({error:'Devis verrouillé par une demande de signature ou un accord enregistré.'},{status:409});
     if (existing.status === 'converted') {
       return NextResponse.json(
         { error: 'Ce devis est déjà converti en facture et ne peut plus être modifié.' },
@@ -150,7 +152,7 @@ export async function PUT(
     }
 
     const devis = await db.devis.update({
-      where: { id, userId: user.id, status: body.issueDate !== undefined ? 'draft' : { not: 'converted' } },
+      where: { id, userId: user.id, signatureLocked: false, status: body.issueDate !== undefined ? 'draft' : { not: 'converted' } },
       data: {
         ...(requestedIssueDate && { issueDate: requestedIssueDate }),
         ...(body.clientId !== undefined && { clientId: body.clientId }),
@@ -216,7 +218,8 @@ export async function DELETE(
       );
     }
 
-    await db.devis.delete({ where: { id, userId: user.id, status: { not: 'converted' } } });
+    if (existing.signatureLocked) return NextResponse.json({error:'Devis verrouillé par une demande de signature ou un accord enregistré.'},{status:409});
+    await db.devis.delete({ where: { id, userId: user.id, signatureLocked: false, status: { not: 'converted' } } });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Devis DELETE error:', error);
