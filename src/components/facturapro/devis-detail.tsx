@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { needsQuoteDeletionConfirmation } from '@/lib/quote-deletion';
 import { Separator } from '@/components/ui/separator';
 import {
   Table,
@@ -60,6 +62,7 @@ export function DevisDetail() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [showDelete, setShowDelete] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [signatureLink,setSignatureLink]=useState<{url:string;code:string;expiresAt:string;devisId:string}|null>(null);
   const fetchIdRef = useRef(0);
 
@@ -105,7 +108,7 @@ export function DevisDetail() {
   const handleDelete = async () => {
     if (!selectedDevisId) return;
     setActionLoading('delete');
-    const err = await deleteDevis(selectedDevisId);
+    const err = await deleteDevis(selectedDevisId, deleteConfirmation);
     setActionLoading(null);
     if (err) alert(err);
     else { setShowDelete(false); setSelectedDevisId(null); }
@@ -154,6 +157,8 @@ export function DevisDetail() {
     : Math.round(totals.totalTtc * (1 - devis.globalDiscount / 100) * 100) / 100;
   const discountAmount = totals.totalTtc - finalTotal;
   const canEdit = devis.status !== 'converted' && !devis.signatureLocked;
+  const canDelete = devis.status !== 'converted';
+  const confirmDeletion = needsQuoteDeletionConfirmation(devis);
 
   return (
     <div className="space-y-6">
@@ -211,7 +216,7 @@ export function DevisDetail() {
               Convertir en facture
             </Button>
           )}
-          {canEdit && <Button variant="outline" size="sm" className="text-red-600" onClick={() => setShowDelete(true)}>
+          {canDelete && <Button variant="outline" size="sm" className="text-red-600" onClick={() => {setDeleteConfirmation('');setShowDelete(true);}}>
             <Trash2 className="w-4 h-4 mr-1.5" />
             Supprimer
           </Button>}
@@ -326,11 +331,12 @@ export function DevisDetail() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Supprimer ce devis ?</AlertDialogTitle>
-            <AlertDialogDescription>Cette action est irréversible.</AlertDialogDescription>
+            <AlertDialogDescription>{confirmDeletion ? 'Cette suppression définitive retire le devis, son PDF archivé et sa preuve de signature éventuelle. Le lien de signature cessera de fonctionner. Conservez une copie des documents avant de continuer.' : 'Cette action est irréversible.'}</AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmDeletion && <div className="space-y-2"><label htmlFor="confirm-quote-detail" className="text-sm">Saisissez {devis.number} pour confirmer.</label><Input id="confirm-quote-detail" value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} autoComplete="off" /></div>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={!!actionLoading}>Annuler</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={!!actionLoading} className="bg-red-600 hover:bg-red-700">
+            <AlertDialogAction onClick={handleDelete} disabled={!!actionLoading || (confirmDeletion && deleteConfirmation !== devis.number)} className="bg-red-600 hover:bg-red-700">
               {actionLoading === 'delete' && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Supprimer
             </AlertDialogAction>

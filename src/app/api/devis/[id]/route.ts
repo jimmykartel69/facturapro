@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { getCurrentUser } from '@/lib/session';
+import { quoteDeletionError } from '@/lib/quote-deletion';
 import { db } from '@/lib/db';
 import { siteReferenceSchema } from '@/lib/site-reference';
 import { parseBillingItems } from '@/lib/billing-input';
@@ -211,15 +212,18 @@ export async function DELETE(
     if (!existing) {
       return NextResponse.json({ error: 'Devis non trouvé' }, { status: 404 });
     }
-    if (existing.status === 'converted') {
-      return NextResponse.json(
-        { error: 'Un devis converti en facture ne peut pas être supprimé.' },
-        { status: 409 }
-      );
-    }
+    const body = await request.json().catch(() => null);
+    const error = quoteDeletionError(existing, body?.confirmation);
+    if (error) return NextResponse.json({ error }, { status: 409 });
 
-    if (existing.signatureLocked) return NextResponse.json({error:'Devis verrouillé par une demande de signature ou un accord enregistré.'},{status:409});
-    await db.devis.delete({ where: { id, userId: user.id, signatureLocked: false, status: { not: 'converted' } } });
+    // The owner explicitly confirmed deletion. Keep edit protection intact;
+    // cascade removes the acceptance record/PDF and invalidates its public link.
+    // The optimistic predicates prevent a concurrent signature or conversion
+    // from slipping past the confirmation check.
+    await db.devis.delete({ where: {
+      id, userId: user.id, status: existing.status,
+      signatureLocked: existing.signatureLocked, updatedAt: existing.updatedAt,
+    } });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Devis DELETE error:', error);

@@ -15,6 +15,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { needsQuoteDeletionConfirmation } from '@/lib/quote-deletion';
 import {
   Table,
   TableBody,
@@ -61,16 +62,19 @@ export function DevisList() {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteConfirmation,setDeleteConfirmation] = useState('');
   const [deleting, setDeleting] = useState(false);
   const deferredSearch = useDebouncedSearch(search);
   const params = new URLSearchParams({ page: String(page), search: deferredSearch, status: statusFilter });
   const query = useApiQuery<{ devis: Devis[]; pagination: { hasNext: boolean } }>(`/api/devis?${params}`);
   const devis = query.data?.devis ?? [];
+  const selectedForDeletion = devis.find(d=>d.id===deleteId);
+  const confirmDeletion = !!selectedForDeletion && needsQuoteDeletionConfirmation(selectedForDeletion);
 
   const handleDelete = async () => {
     if (!deleteId) return;
     setDeleting(true);
-    const err = await deleteDevis(deleteId);
+    const err = await deleteDevis(deleteId, deleteConfirmation);
     setDeleting(false);
     if (err) alert(err);
     else setDeleteId(null);
@@ -154,14 +158,14 @@ export function DevisList() {
                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDevisId(d.id === selectedDevisId ? null : d.id)} title="Voir">
                               <Eye className="w-4 h-4" />
                             </Button>
-                            {d.status !== 'converted' && (
+                            {d.status !== 'converted' && !d.signatureLocked && (
                               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingDevisId(d.id)} title="Modifier">
                                 <Pencil className="w-4 h-4" />
                               </Button>
                             )}
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => setDeleteId(d.id)} title="Supprimer">
+                            {d.status !== 'converted' && <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => {setDeleteConfirmation('');setDeleteId(d.id);}} title="Supprimer">
                               <Trash2 className="w-4 h-4" />
-                            </Button>
+                            </Button>}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -179,11 +183,12 @@ export function DevisList() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Supprimer ce devis ?</AlertDialogTitle>
-            <AlertDialogDescription>Cette action est irréversible.</AlertDialogDescription>
+            <AlertDialogDescription>{confirmDeletion ? 'Cette suppression définitive retire le devis, son PDF archivé et sa preuve de signature éventuelle. Le lien de signature cessera de fonctionner. Conservez une copie avant de continuer.' : 'Cette action est irréversible.'}</AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmDeletion && <div className="space-y-2"><label htmlFor="confirm-quote-list" className="text-sm">Saisissez {selectedForDeletion?.number} pour confirmer.</label><Input id="confirm-quote-list" value={deleteConfirmation} onChange={e=>setDeleteConfirmation(e.target.value)} autoComplete="off" /></div>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Annuler</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={deleting} className="bg-red-600 hover:bg-red-700">
+            <AlertDialogAction onClick={handleDelete} disabled={deleting || !selectedForDeletion || (confirmDeletion && deleteConfirmation !== selectedForDeletion.number)} className="bg-red-600 hover:bg-red-700">
               {deleting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Supprimer
             </AlertDialogAction>
