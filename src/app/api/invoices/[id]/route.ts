@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { getCurrentUser } from '@/lib/session';
 import { db } from '@/lib/db';
+import { isBillingLineType, validLinePrice, validBillingBalance } from '@/lib/billing-input';
 import { canEditInvoiceDocument, isAllowedInvoiceTransition } from '@/lib/invoice-guards';
 import { makeInvoiceSnapshot } from '@/lib/invoice-archive';
 async function generateInvoicePDF(...args: Parameters<typeof import('@/lib/pdf')['generateInvoicePDF']>) {
@@ -16,6 +17,7 @@ type InvoiceStatus = (typeof ALLOWED_INVOICE_STATUSES)[number];
 type JsonRecord = Record<string, unknown>;
 
 interface InvoiceItemInput {
+  lineType: string;
   designation: string;
   description?: string;
   quantity: number;
@@ -49,6 +51,7 @@ function parseInvoiceItem(raw: unknown, index: number): { value?: InvoiceItemInp
   }
 
   const item = raw as JsonRecord;
+  const lineType = item.lineType ?? 'service';
   const designation = String(item.designation ?? '').trim();
   const description = item.description == null ? undefined : String(item.description).trim();
   const quantity = Number(item.quantity);
@@ -62,7 +65,7 @@ function parseInvoiceItem(raw: unknown, index: number): { value?: InvoiceItemInp
   if (!Number.isFinite(quantity) || quantity <= 0) {
     return { error: `Article #${index + 1}: quantité invalide` };
   }
-  if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+  if (!isBillingLineType(lineType) || !validLinePrice(lineType, round2(unitPrice)) || !validLinePrice(lineType, unitPrice)) {
     return { error: `Article #${index + 1}: prix unitaire invalide` };
   }
   if (!Number.isFinite(tvaRate) || tvaRate < 0 || tvaRate > 100) {
@@ -71,6 +74,7 @@ function parseInvoiceItem(raw: unknown, index: number): { value?: InvoiceItemInp
 
   return {
     value: {
+      lineType,
       designation,
       description: description || undefined,
       quantity: round2(quantity),
@@ -307,6 +311,10 @@ export async function PUT(
       }
     }
 
+    if (parsedItems && !validBillingBalance(parsedItems, user.vatRegime === 'franchise')) {
+      return NextResponse.json({ error: 'Les remises dépassent la base du même taux de TVA.' }, { status: 400 });
+    }
+
     const invoice = await db.$transaction(async (tx) => {
       const updated = await tx.invoice.update({
         where: { id: existing.id, userId: user.id, status: existing.status },
@@ -317,6 +325,7 @@ export async function PUT(
                 items: {
                   deleteMany: {},
                   create: parsedItems.map((item) => ({
+                    lineType: item.lineType,
                     designation: item.designation,
                     description: item.description || null,
                     quantity: item.quantity,

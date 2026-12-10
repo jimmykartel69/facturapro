@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
           globalDiscount: devis.globalDiscount,
           items: {
             create: devis.items.map((item) => ({
+              lineType: item.lineType,
               designation: item.designation,
               description: item.description,
               quantity: item.quantity,

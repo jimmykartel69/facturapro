@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
         items: {
           select: {
             designation: true,
+            lineType: true,
             quantity: true,
             unit: true,
             unitPrice: true,
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest) {
     if (!clientId) {
       return NextResponse.json({ error: 'Client requis' }, { status: 400 });
     }
-    const parsedItems = parseBillingItems(items);
+    const parsedItems = parseBillingItems(items, user.vatRegime === 'franchise');
     if (!parsedItems.ok) {
       return NextResponse.json({ error: parsedItems.error }, { status: 400 });
     }
@@ -139,6 +140,7 @@ export async function POST(request: NextRequest) {
           showEarlyExecutionRequest: showEarlyExecutionRequest === true,
           items: {
             create: parsedItems.items.map((item) => ({
+              lineType: item.lineType,
               designation: item.designation,
               description: item.description || null,
               quantity: item.quantity,

@@ -27,6 +27,7 @@ import { quoteDiscountRateForTarget } from '@/lib/devis-pricing';
 import { useAppStore } from '@/lib/store';
 import { formatCurrency, calculateTotals } from '@/lib/helpers';
 import type { Devis, DevisItem } from '@/lib/types';
+import { validLinePrice, validBillingBalance } from '@/lib/billing-input';
 
 const UNITS = [
   { value: 'unité', label: 'Unité' },
@@ -46,7 +47,16 @@ const UNITS = [
   { value: 'ens', label: 'Ensemble' },
 ];
 
+const LINE_TYPES = [
+  { value: 'supply', label: 'Fourniture' },
+  { value: 'labor', label: "Main-d’œuvre" },
+  { value: 'service', label: 'Prestation' },
+  { value: 'travel', label: 'Déplacement' },
+  { value: 'discount', label: 'Remise commerciale' },
+] as const;
+
 const emptyItem = (): DevisItem => ({
+  lineType: 'service',
   designation: '',
   description: '',
   quantity: 1,
@@ -110,7 +120,17 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
   const updateItem = (index: number, field: keyof DevisItem, value: string | number) => {
     setItems((prev) => {
       const copy = [...prev];
-      copy[index] = { ...copy[index], [field]: value };
+      const current = copy[index];
+      if (field === 'lineType') {
+        const lineType = value as NonNullable<DevisItem['lineType']>;
+        copy[index] = {
+          ...current, lineType,
+          unitPrice: lineType === 'discount' ? -Math.abs(current.unitPrice) : Math.abs(current.unitPrice),
+          ...(lineType === 'discount' && !current.designation.trim() ? { designation: 'Remise commerciale', unit: 'forfait' } : {}),
+        };
+      } else {
+        copy[index] = { ...current, [field]: value };
+      }
       return copy;
     });
   };
@@ -122,9 +142,12 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
   };
 
   const totals = calculateTotals(items.map((item) => ({ ...item, tvaRate: vatExempt ? 0 : item.tvaRate })));
+  const linesInvalid = items.some(item => !validLinePrice(item.lineType ?? 'service', item.unitPrice) || !(item.quantity > 0)) ||
+    !validBillingBalance(items, vatExempt);
+  const hasLineDiscount = items.some(item => item.lineType === 'discount');
   const wanted = targetTotalInput.trim();
   const parsedTarget = Number(wanted.replace(',', '.'));
-  const targetInvalid = wanted !== '' && (
+  const targetInvalid = wanted !== '' && (linesInvalid ||
     !/^\d+(?:[.,]\d{1,2})?$/.test(wanted) ||
     !Number.isFinite(parsedTarget) ||
     parsedTarget > totals.totalTtc ||
@@ -140,12 +163,13 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientId || items.length === 0 || targetInvalid || issueDateInvalid) return;
+    if (!clientId || items.length === 0 || linesInvalid || targetInvalid || issueDateInvalid) return;
     setLoading(true);
     const data = {
       clientId,
       siteReference: siteReference.trim() || null,
-      items: items.map(({ designation, description, quantity, unit, unitPrice, tvaRate }) => ({
+      items: items.map(({ lineType, designation, description, quantity, unit, unitPrice, tvaRate }) => ({
+        lineType: lineType ?? 'service',
         designation: designation || 'Sans titre',
         description: description || null,
         quantity: Number(quantity),
@@ -224,6 +248,15 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
             <div className="space-y-3">
               {items.map((item, idx) => (
                 <div key={idx} className="border rounded-lg bg-muted/20 p-3 space-y-4 sm:p-4">
+                  <div className="max-w-xs">
+                    <Label className="text-xs font-medium text-muted-foreground mb-1 block">Type de ligne</Label>
+                    <Select value={item.lineType ?? 'service'} onValueChange={(v) => updateItem(idx, 'lineType', v)}>
+                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {LINE_TYPES.map(type => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   {/* Row 1: Designation + Description */}
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
                     <div className="min-w-0 md:col-span-4">
@@ -289,7 +322,8 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
                       </Label>
                       <Input
                         type="number"
-                        min="0"
+                        min={item.lineType === 'discount' ? -1000000000 : 0}
+                        max={item.lineType === 'discount' ? -0.01 : 1000000000}
                         step="0.01"
                         value={item.unitPrice}
                         onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
@@ -364,6 +398,8 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
               <span>{formatCurrency(totals.totalTtc)}</span>
             </div>
             <Separator />
+            {linesInvalid && <p role="alert" className="text-sm text-destructive">Vérifiez les montants : seules les remises peuvent être négatives et elles ne peuvent pas dépasser la base du même taux de TVA.</p>}
+            {hasLineDiscount && effectiveDiscount > 0 && <p role="status" className="text-sm text-muted-foreground">Une remise globale est également appliquée. Vérifiez que la remise commerciale n'est pas comptée deux fois.</p>}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <Label className="text-sm whitespace-nowrap">Remise (%)</Label>
@@ -495,7 +531,7 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
             <Button type="button" variant="outline" onClick={() => setShowDevisForm(false)}>
               Annuler
             </Button>
-            <Button type="submit" disabled={loading || !clientId || items.length === 0 || targetInvalid || issueDateInvalid}>
+            <Button type="submit" disabled={loading || !clientId || items.length === 0 || linesInvalid || targetInvalid || issueDateInvalid}>
               {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               {editingDevisId ? 'Mettre à jour' : 'Créer le devis'}
             </Button>

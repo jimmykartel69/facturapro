@@ -524,7 +524,7 @@ function computeTotals(
       const lineGross = toNum(item.quantity) * toNum(item.unitPrice);
       const lineNet = lineGross * ratio;
       const rate = Math.max(0, toNum(item.tvaRate));
-      if (rate <= 0 || lineNet <= 0) continue;
+      if (rate <= 0 || lineNet === 0) continue;
       const lineVat = lineNet * (rate / 100);
       vatMap.set(rate, (vatMap.get(rate) ?? 0) + lineVat);
     }
@@ -1847,9 +1847,11 @@ function buildDocument(
       drawTotals(ctx);
       drawIbanBlock(ctx);
       drawConditions(ctx);
+      // The versioned QR is contractual: place it before signature instead of
+      // adding a standalone last page after the optional marketing note.
+      if (ctx.cgvQr) drawCgvQrCard(ctx);
       drawSignature(ctx);
-      drawPremiumClosingNote(ctx);
-      drawCgvQrCard(ctx);
+      if (!ctx.cgvQr) drawPremiumClosingNote(ctx);
       drawCgvAnnex(ctx);
 
       drawFooter(ctx);

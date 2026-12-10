@@ -113,7 +113,7 @@ export async function PUT(
          Number(body.globalDiscount) < 0 || Number(body.globalDiscount) > 100)) {
       return NextResponse.json({ error: 'Remise globale invalide' }, { status: 400 });
     }
-    const parsedItems = body.items !== undefined ? parseBillingItems(body.items) : null;
+    const parsedItems = body.items !== undefined ? parseBillingItems(body.items, user.vatRegime === 'franchise') : null;
     if (parsedItems && !parsedItems.ok) {
       return NextResponse.json({ error: parsedItems.error }, { status: 400 });
     }
@@ -164,6 +164,7 @@ export async function PUT(
           items: {
             deleteMany: {},
             create: parsedItems.items.map((item) => ({
+              lineType: item.lineType,
               designation: item.designation,
               description: item.description || null,
               quantity: item.quantity,
