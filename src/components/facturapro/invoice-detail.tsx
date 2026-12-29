@@ -1,5 +1,7 @@
 'use client';
 
+import {PaymentDialog} from './payment-dialog';
+import {fr,euro,type Entry} from '@/lib/receipts';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -49,6 +51,8 @@ export function InvoiceDetail() {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [payments,setPayments]=useState<{version:number;rows:Entry[]}|null>(null);
+  const [payOpen,setPayOpen]=useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const fetchIdRef = useRef(0);
 
@@ -59,7 +63,7 @@ export function InvoiceDetail() {
       .then((r) => r.json())
       .then((data) => {
         if (id === fetchIdRef.current) {
-          if (data.invoice) setInvoice(data.invoice);
+          if (data.invoice) {setInvoice(data.invoice);setPayments(data.payments??null);}
           else setSelectedInvoiceId(null);
           setLoading(false);
         }
@@ -82,7 +86,7 @@ export function InvoiceDetail() {
     else {
       fetch(`/api/invoices/${selectedInvoiceId}`)
         .then((r) => r.json())
-        .then((data) => { if (data.invoice) setInvoice(data.invoice); });
+        .then((data) => { if (data.invoice) {setInvoice(data.invoice);setPayments(data.payments??null);} });
     }
   };
 
@@ -165,7 +169,7 @@ export function InvoiceDetail() {
             </Button>
           )}
           {(invoice.status === 'sent' || invoice.status === 'overdue') && (
-            <Button size="sm" onClick={() => handleStatus('paid')} disabled={!!actionLoading}>
+            <Button size="sm" onClick={()=>setPayOpen(true)} disabled={!!actionLoading||!payments}>
               {actionLoading === 'paid' ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-1.5" />}
               Marquer payée
             </Button>
@@ -183,6 +187,23 @@ export function InvoiceDetail() {
         </div>
       </div>
 
+      {payments && payOpen && <PaymentDialog invoice={invoice} payments={payments} close={()=>setPayOpen(false)}
+        saved={value=>{setPayments(value);setInvoice({...invoice,status:'paid'});setPayOpen(false)}}/>}
+      {payments && (invoice.status==='paid'||payments.rows.length>0) && (
+        <section className="space-y-2 rounded-2xl border bg-card p-4 text-sm shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Encaissements · Urssaf et impôts</h3>
+            {invoice.status==='paid' && <Button variant="outline" size="sm" onClick={()=>setPayOpen(true)}>
+              {payments.rows.length?'Modifier les règlements':'Renseigner le règlement'}
+            </Button>}
+          </div>
+          {!payments.rows.length && <p className="text-amber-700">Aucune date d’encaissement renseignée.</p>}
+          {payments.rows.map((r,i)=><div className="flex flex-wrap justify-between gap-2" key={i}>
+            <span>{fr(r.date)} · {r.method||'Mode non renseigné'}</span>
+            <strong>{euro(r.sales+r.services)} € HT</strong>
+          </div>)}
+        </section>
+      )}
       {invoice.status !== 'draft' && (
         <CreditNotesSection
           invoiceId={invoice.id}

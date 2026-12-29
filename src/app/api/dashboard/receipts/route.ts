@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/session';
-import { valid, type Ledger, type Source } from '@/lib/receipts';
+import { net,valid, type Ledger, type Source } from '@/lib/receipts';
+import { receiptSchema,writeReceipts } from '@/lib/receipt-write';
 import { z } from 'zod';
 
 const select = {
@@ -8,10 +9,6 @@ const select = {
   items:{select:{quantity:true,unitPrice:true,tvaRate:true}},
   client:{select:{name:true,company:true}}
 } as const;
-function net(d:{items:{quantity:number;unitPrice:number}[];globalDiscount:number}){
-  const gross=d.items.reduce((s,l)=>s+l.quantity*l.unitPrice,0);
-  return Math.max(0,Math.round(gross*(100-Math.max(0,Math.min(100,d.globalDiscount)))));
-}
 const scope=(userId:string)=>({userId,client:{userId},status:{in:['sent','paid','overdue']}});
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 
@@ -35,10 +32,7 @@ export async function GET(){
   return reply(data);
 }
 
-const schema=z.object({
-  version:z.number().int().nonnegative(),id:z.string().min(1).max(100),
-  rows:z.array(z.object({date:z.string().length(10),sales:z.number().int().nonnegative(),services:z.number().int().nonnegative()})).max(500)
-});
+const schema=receiptSchema.extend({id:z.string().min(1).max(100)});
 export async function PUT(req:Request){
   const user=await getCurrentUser();
   if(!user)return reply({},401);
@@ -50,15 +44,7 @@ export async function PUT(req:Request){
   const ok=await db.$transaction(async tx=>{
     const bill=await tx.invoice.findFirst({where:{...scope(userId),id},select});
     if(!bill || !valid(rows,net(bill)))return 400;
-    const saved=await tx.declarationReceipts.findUnique({where:{userId}});
-    if((saved?.version??0)!==version)return 409;
-    const entries={...((saved?.entries??{}) as Ledger),[id]:rows};
-    if(!saved){
-      const created=await tx.declarationReceipts.createMany({data:[{userId,entries}],skipDuplicates:true});
-      return created.count?200:409;
-    }
-    const updated=await tx.declarationReceipts.updateMany({where:{userId,version},data:{entries,version:{increment:1}}});
-    return updated.count?200:409;
+    return writeReceipts(tx,userId,id,{version,rows});
   });
   return reply(ok===200?{version:version+1}:{},ok);
 }

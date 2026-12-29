@@ -2,12 +2,12 @@
 import {useState} from 'react';
 import {Landmark,Download,ChevronDown} from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {amount,csv,euro,fr,prepare,reportLines,todayParis,valid,type Source,type Entry} from '@/lib/receipts';
+import {methods,amount,csv,euro,fr,prepare,reportLines,todayParis,valid,type Source,type Entry} from '@/lib/receipts';
 
 const control='h-10 w-full min-w-0 rounded-lg border bg-background px-2 text-sm';
 const url='/api/dashboard/receipts';
 const monthNames=Array.from({length:12},(_,i)=>new Date(2020,i,1).toLocaleString('fr-FR',{month:'long'}));
-type Line={date:string;sales:string;services:string};
+type Line={method?:string;date:string;sales:string;services:string};
 const cents=(s:string)=> !s.trim()?0:/^\d+([.,]\d{1,2})?$/.test(s.trim())?Math.round(Number(s.replace(',','.'))*100):NaN;
 
 export function Receipts(){
@@ -37,13 +37,13 @@ export function Receipts(){
   function choose(key:string){
     setId(key);setChanged(false);setMessage('');setError('');
     const saved=data?.entries[key]??[];
-    setLines(saved.length?saved.map(r=>({date:r.date,sales:euro(r.sales),services:euro(r.services)})):
+    setLines(saved.length?saved.map(r=>({date:r.date,method:r.method,sales:euro(r.sales),services:euro(r.services)})):
       [{date:'',sales:'',services:''}]);
   }
   function edit(next:Line[]){
     setLines(next);setChanged(true);setError('');setMessage('');
   }
-  const entries:Entry[]=lines.map(r=>({date:r.date,sales:cents(r.sales),services:cents(r.services)}));
+  const entries:Entry[]=lines.map(r=>({date:r.date,method:r.method,sales:cents(r.sales),services:cents(r.services)}));
   const correct=bill && valid(entries,bill.ht);
   async function save(){
     if(!data||!bill||!correct)return;
@@ -121,11 +121,17 @@ export function Receipts(){
           {bill && <>
             <p>Émission le {fr(bill.issued)} · {euro(bill.ht)} € HT {bill.vat?'· Exclure la TVA':''}</p>
             <fieldset disabled={busy} className="min-w-0 space-y-3">
-              {lines.map((r,i)=><div key={i} className="grid min-w-0 items-end gap-2 md:grid-cols-[1fr_1fr_1fr_auto]">
+              {lines.map((r,i)=><div key={i} className="grid min-w-0 items-end gap-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
                 {(['date','sales','services'] as const).map(k=><label key={k} className="min-w-0">{k==='date'?'Date d’encaissement':k==='sales'?'Ventes HT (€)':'Prestations BIC HT (€)'}
                   <input className={control} type={k==='date'?'date':'text'} max={k==='date'?today:undefined} inputMode={k==='date'?undefined:'decimal'} placeholder="0,00" value={r[k]}
                     onChange={e=>edit(lines.map((x,j)=>i===j?{...x,[k]:e.target.value}:x))}/>
                 </label>)}
+                <label className="min-w-0">Mode de règlement
+                  <select className={control} value={r.method||''} onChange={e=>edit(lines.map((x,j)=>i===j?{...x,method:e.target.value||undefined}:x))}>
+                    <option value="">Non renseigné</option>
+                    {methods.map(m=><option key={m}>{m}</option>)}
+                  </select>
+                </label>
                 <Button variant="ghost" onClick={()=>edit(lines.filter((_,j)=>i!==j))}>Retirer</Button>
               </div>)}
               <div className="flex flex-wrap gap-2">

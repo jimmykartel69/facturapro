@@ -1,4 +1,9 @@
-export type Entry = { date:string; sales:number; services:number };
+export const methods=['Virement','Espèces','Chèque','Carte bancaire','Autre'] as const;
+export function net(d:{items:{quantity:number;unitPrice:number}[];globalDiscount:number}){
+  const gross=d.items.reduce((s,l)=>s+l.quantity*l.unitPrice,0);
+  return Math.max(0,Math.round(gross*(100-Math.max(0,Math.min(100,d.globalDiscount)))));
+}
+export type Entry = { method?:string; date:string; sales:number; services:number };
 export type Ledger = Record<string,Entry[]>;
 export type Bill = { id:string; number:string; client:string; issued:string; ht:number; paid:boolean; vat:boolean };
 export type Source = {
@@ -53,8 +58,8 @@ export function reportLines(source:Source,result:ReturnType<typeof prepare>,titl
     ['Ventes HT','Prestations BIC HT','Total HT saisi'],
     [euro(result.sales),euro(result.services),euro(result.total)],
     ...result.warnings.map(w=>['À contrôler',w]),
-    ['Date de règlement','Facture','Client','Ventes HT','Services BIC HT','Total HT'],
-    ...result.rows.map(r=>[fr(r.date),r.number,r.client,euro(r.sales),euro(r.services),euro(r.sales+r.services)]),
+    ['Date de règlement','Facture','Client','Mode','Ventes HT','Services BIC HT','Total HT'],
+    ...result.rows.map(r=>[fr(r.date),r.number,r.client,r.method||'Non renseigné',euro(r.sales),euro(r.services),euro(r.sales+r.services)]),
     ...result.credits.map(c=>['Avoir non déduit',c.number,c.invoice,fr(c.date),euro(c.ht)]),
     ['Document de travail · aucune transmission aux administrations.']
   ];

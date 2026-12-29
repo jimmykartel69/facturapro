@@ -1,3 +1,5 @@
+import {receiptSchema,writeReceipts} from '@/lib/receipt-write';
+import {net,valid,amount,type Ledger} from '@/lib/receipts';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
@@ -124,7 +126,9 @@ export async function GET(
       return NextResponse.json({ error: 'Facture non trouvée' }, { status: 404 });
     }
 
-    return NextResponse.json({ invoice });
+    const saved=await db.declarationReceipts.findUnique({where:{userId:user.id}});
+    const payments={version:saved?.version??0,rows:(saved?.entries as Ledger|undefined)?.[id]??[]};
+    return NextResponse.json({ invoice, payments },{headers:{'Cache-Control':'private, no-store'}});
   } catch (error) {
     console.error('Invoice GET error:', error);
     return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 });
@@ -315,6 +319,11 @@ export async function PUT(
       return NextResponse.json({ error: 'Les remises dépassent la base du même taux de TVA.' }, { status: 400 });
     }
 
+    const payment = updateData.status==='paid' && existing.status!=='paid'
+      ? receiptSchema.safeParse(body.payments) : null;
+    if(payment && (!payment.success || payment.data.rows.some(row=>!row.method))){
+      return NextResponse.json({error:'Indiquez les dates et modes de règlement.'},{status:400});
+    }
     const invoice = await db.$transaction(async (tx) => {
       const updated = await tx.invoice.update({
         where: { id: existing.id, userId: user.id, status: existing.status },
@@ -344,6 +353,12 @@ export async function PUT(
         },
       });
 
+      if(payment?.success){
+        const {rows}=payment.data;
+        const ht=net(updated);
+        if(!valid(rows,ht)||amount(rows)!==ht)throw new Error('RECEIPT_AMOUNT');
+        if(await writeReceipts(tx,user.id,id,payment.data)!==200)throw new Error('RECEIPT_CONFLICT');
+      }
       if (firstIssue) {
         // The invoice row is locked by update() until this transaction commits.
         // The archived bytes correspond exactly to the row being issued.
@@ -364,6 +379,10 @@ export async function PUT(
 
     return NextResponse.json({ invoice });
   } catch (error) {
+    if(error instanceof Error && error.message==='RECEIPT_AMOUNT')
+      return NextResponse.json({error:'Vérifiez les dates et le total HT des règlements.'},{status:400});
+    if(error instanceof Error && error.message==='RECEIPT_CONFLICT')
+      return NextResponse.json({error:'Encaissements modifiés ailleurs. Fermez puis rouvrez la facture.'},{status:409});
     console.error('Invoice PUT error:', error);
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {

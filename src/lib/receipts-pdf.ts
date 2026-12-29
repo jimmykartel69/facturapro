@@ -19,7 +19,7 @@ export async function makePdf(lines:string[][]){
     if(!i)continue;
     const heading=i===4||row[0]==='Date de règlement';
     const font=heading||i===5?bold:regular;
-    const widths=row.length===6?[115,140,200,100,115,105]:row.length===3?[240,240,290]:row.length===2?[115,650]:row.length===5?[160,160,160,140,145]:[770];
+    const widths=row.length===7?[107,120,143,109,84,108,104]:row.length===3?[240,240,290]:row.length===2?[115,650]:row.length===5?[160,160,160,140,145]:[770];
     const cells=row.map((v,j)=>{
       let s=clean(v);
       const parts:string[]=[];
