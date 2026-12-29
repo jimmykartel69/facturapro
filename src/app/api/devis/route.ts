@@ -14,6 +14,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
     }
 
+    const sort = request.nextUrl.searchParams.get('sort');
     let pagination;
     try { pagination = parsePagination(request.nextUrl.searchParams); }
     catch { return NextResponse.json({ error: 'Page invalide' }, { status: 400 }); }
@@ -26,16 +27,18 @@ export async function GET(request: NextRequest) {
     }
     if (search) {
       where.OR = [
-        { number: { contains: search } },
+        { number: { contains: search, mode: 'insensitive' } },
         { siteReference: { contains: search, mode: 'insensitive' } },
-        { client: { name: { contains: search } } },
-        { client: { company: { contains: search } } },
+        { client: { name: { contains: search, mode: 'insensitive' } } },
+        { client: { company: { contains: search, mode: 'insensitive' } } },
       ];
     }
 
     const devisList = await db.devis.findMany({
       where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: sort === 'name' ? [{client:{name:'asc'}}, {id:'asc'}] :
+        sort === 'issue' ? [{issueDate:'desc'}, {id:'desc'}] :
+        sort === 'deadline' ? [{validUntil:'asc'}, {id:'asc'}] : [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: pagination.skip,
       take: pagination.take,
       include: {

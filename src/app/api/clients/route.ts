@@ -10,6 +10,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
     }
 
+    const sort = request.nextUrl.searchParams.get('sort');
     let pagination;
     try { pagination = parsePagination(request.nextUrl.searchParams); }
     catch { return NextResponse.json({ error: 'Page invalide' }, { status: 400 }); }
@@ -18,16 +19,18 @@ export async function GET(request: NextRequest) {
     const where: Record<string, unknown> = { userId: user.id };
     if (search) {
       where.OR = [
-        { name: { contains: search } },
-        { company: { contains: search } },
-        { email: { contains: search } },
-        { city: { contains: search } },
+        { phone: { contains: search } }, { postalCode: { contains: search } },
+        { name: { contains: search, mode: 'insensitive' } },
+        { company: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+        { city: { contains: search, mode: 'insensitive' } },
       ];
     }
 
     const clients = await db.client.findMany({
       where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: sort === 'name' ? [{name:'asc'}, {id:'asc'}] :
+        sort === 'city' ? [{city:'asc'}, {name:'asc'}, {id:'asc'}] : [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: pagination.skip,
       take: pagination.take,
       select: {

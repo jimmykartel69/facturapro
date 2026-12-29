@@ -1,10 +1,10 @@
 'use client';
 
+import { Toolbar, ContactsSummary } from './list-view';
 import { useShallow } from 'zustand/react/shallow';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-  Search,
   Plus,
   Building2,
   Mail,
@@ -18,8 +18,8 @@ import {
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,11 +51,12 @@ export function ClientList() {
     deleteClient,
   } = useAppStore(useShallow(s => ({ selectedClientId: s.selectedClientId, setSelectedClientId: s.setSelectedClientId, setShowClientForm: s.setShowClientForm, setEditingClientId: s.setEditingClientId, deleteClient: s.deleteClient })));
   const [search, setSearch] = useState('');
+  const [sort,setSort] = useState('recent');
   const [page, setPage] = useState(1);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deferredSearch = useDebouncedSearch(search);
-  const params = new URLSearchParams({ page: String(page), search: deferredSearch });
+  const params = new URLSearchParams({ sort, page: String(page), search: deferredSearch });
   const query = useApiQuery<{ clients: ClientWithCounts[]; pagination: { hasNext: boolean } }>(`/api/clients?${params}`);
   const clients = query.data?.clients ?? [];
 
@@ -73,12 +74,12 @@ export function ClientList() {
 
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1660px] space-y-4 sm:space-y-5">
       <ListFeedback error={query.error} pending={query.isFetching} retry={() => { void query.refetch(); }} />
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Clients</h2>
-          <p className="text-muted-foreground text-sm">{clients.length} client(s) sur cette page</p>
+          <p className="text-muted-foreground text-sm">Répertoire et coordonnées</p>
         </div>
         <Button onClick={() => { setShowClientForm(true); }} size="sm">
           <Plus className="w-4 h-4 mr-1.5" />
@@ -86,17 +87,9 @@ export function ClientList() {
         </Button>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input
-          placeholder="Rechercher un client..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className="pl-9"
-        />
-      </div>
-
-      {clients.length === 0 ? (
+      {query.data && <ContactsSummary rows={clients}/>}
+      <Toolbar kind="client" search={search} change={value=>{setSearch(value);setPage(1)}} sort={sort} order={value=>{setSort(value);setPage(1)}}/>
+      {!query.data ? null : clients.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <Building2 className="w-12 h-12 text-muted-foreground/40 mb-4" />
@@ -112,22 +105,23 @@ export function ClientList() {
           {clients.map((client) => (
             <Card
               key={client.id}
-              className={`transition-colors cursor-pointer ${
+              className={`min-w-0 py-0 transition cursor-pointer hover:border-primary/40 ${
                 selectedClientId === client.id ? 'ring-2 ring-[#1a1a2e]' : 'hover:shadow-md'
               }`}
               onClick={() => setSelectedClientId(client.id === selectedClientId ? null : client.id)}
             >
-              <CardContent className="p-4">
+              <CardContent className="flex h-full flex-col p-5">
                 <div className="flex items-start justify-between mb-3">
+                  <span aria-hidden className="mr-3 flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sm font-bold text-sky-800">{client.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase()}</span>
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-sm truncate">{client.name}</h3>
+                    <h3 className="font-semibold text-sm truncate"><button className="max-w-full truncate text-left hover:text-primary" onClick={e=>{e.stopPropagation();setSelectedClientId(client.id)}}>{client.name}</button></h3>
                     {client.company && (
                       <p className="text-xs text-muted-foreground truncate">{client.company}</p>
                     )}
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0">
+                      <Button variant="ghost" size="icon" aria-label={"Actions pour "+client.name} className="h-8 w-8 flex-shrink-0">
                         <MoreHorizontal className="w-4 h-4" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -151,15 +145,15 @@ export function ClientList() {
                   </DropdownMenu>
                 </div>
 
-                <div className="space-y-1.5 text-xs text-muted-foreground">
+                <div className="flex-1 space-y-2 text-sm text-muted-foreground">
                   <div className="flex items-center gap-2">
                     <Mail className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">{client.email}</span>
+                    <a className="truncate hover:text-primary hover:underline" onClick={e=>e.stopPropagation()} href={'mailto:'+encodeURIComponent(client.email).replace('%40','@')}>{client.email}</a>
                   </div>
                   {client.phone && (
                     <div className="flex items-center gap-2">
                       <Phone className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>{client.phone}</span>
+                      <a className="hover:text-primary hover:underline" onClick={e=>e.stopPropagation()} href={'tel:'+client.phone.replace(/[^+0-9]/g,'')}>{client.phone}</a>
                     </div>
                   )}
                   {(client.city || client.postalCode) && (
@@ -173,9 +167,11 @@ export function ClientList() {
                 </div>
 
                 <div className="flex items-center gap-2 mt-3 pt-3 border-t">
-                  <Badge variant="outline" className="text-xs">
-                    Client depuis {formatDate(client.createdAt)}
-                  </Badge>
+                  <div className="flex w-full flex-wrap items-center gap-2 text-xs">
+                    {client._count && <><span className="rounded-full bg-sky-50 px-2 py-1 text-sky-800">{client._count.devis} devis</span>
+                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-800">{client._count.invoices} facture{client._count.invoices>1?'s':''}</span></>}
+                    <span className="ml-auto text-muted-foreground">Depuis le {formatDate(client.createdAt)}</span>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -183,7 +179,7 @@ export function ClientList() {
         </div>
       )}
 
-      <ListPagination page={page} hasNext={query.data?.pagination.hasNext ?? false} onChange={setPage} />
+      {(page>1 || query.data?.pagination.hasNext) && <ListPagination page={page} hasNext={query.data?.pagination.hasNext ?? false} onChange={setPage} />}
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
