@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useState } from 'react';
 import { ArrowUpRight, Euro, FileText, ReceiptText, Users, Plus, RefreshCw, Clock3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Receipts } from './receipts';
 import { RevenueOverview } from './revenue-overview';
 import { useApiQuery } from '@/hooks/use-api-query';
 import type { DashboardData } from '@/lib/types';
@@ -123,6 +124,7 @@ export function Dashboard() {
           <span className={'mt-1 text-xs '+(i?'text-muted-foreground':'text-blue-100')}>{note}</span>
         </button>)}
     </div>
+    <Receipts/>
     <RevenueOverview initial={data.revenueOverview} period={period} setPeriod={setPeriod}/>
     <div className="grid gap-4 xl:grid-cols-2">{documents('invoices')}{documents('devis')}</div>
   </div>

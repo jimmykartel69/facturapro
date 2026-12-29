@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  declarationReceipts DeclarationReceipts?
   id              String   @id @default(cuid())
   email           String   @unique
   name            String
@@ -308,4 +309,11 @@ model DevisSignature {
   userAgent   String?
   receiptPdf  Bytes?
   devis       Devis @relation(fields: [devisId], references: [id], onDelete: Cascade)
+}
+
+model DeclarationReceipts {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries Json
+  version Int @default(1)
 }

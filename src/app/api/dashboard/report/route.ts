@@ -116,7 +116,7 @@ async function pdf(r:Report) {
   }
   start();
   line(r.company,true);
-  line('Montants en euros par date d’émission. Les dates d’encaissement ne sont pas enregistrées.');
+  line('Montants en euros par date d’émission. Pour les encaissements, utilisez l’export Urssaf et impôts.');
   y-=10;
   for(const [i,row] of [heads,...r.summary].entries()){
     const strong=i===0||row[0]==='Total';
