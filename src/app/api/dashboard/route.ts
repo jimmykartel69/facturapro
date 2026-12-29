@@ -15,7 +15,7 @@ export async function GET() {
     const currentYear = currentRevenueYear(now);
     const currentMonth = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', month: 'numeric' }).format(now)) - 1;
 
-    const [revenueOverview, unpaidInvoicesData, devisCount, activeClients, recentInvoicesRaw, recentDevisRaw] =
+    const [revenueOverview, unpaidInvoicesData, devisCount, activeClients, recentInvoicesRaw, recentDevisRaw, dueInvoices, openQuotes] =
       await Promise.all([
         loadRevenueOverview(user.id, currentYear, currentYear),
         db.invoice.findMany({
@@ -70,6 +70,28 @@ export async function GET() {
             },
           },
         }),
+        db.invoice.findMany({
+          where: { userId: user.id, status: { in: ['sent', 'overdue'] } },
+          orderBy: [{ dueDate: 'asc' }, { number: 'asc' }],
+          take: 5,
+          select: {
+            id: true, number: true, status: true, globalDiscount: true,
+            dueDate: true,
+            client: { select: { name: true, company: true } },
+            items: { select: { quantity: true, unitPrice: true, tvaRate: true } },
+          },
+        }),
+        db.devis.findMany({
+          where: { userId: user.id, status: { in: ['draft', 'sent'] } },
+          orderBy: [{ validUntil: 'asc' }, { number: 'asc' }],
+          take: 5,
+          select: {
+            id: true, number: true, status: true, globalDiscount: true,
+            validUntil: true, targetTotalTtc: true,
+            client: { select: { name: true, company: true } },
+            items: { select: { quantity: true, unitPrice: true, tvaRate: true } },
+          },
+        }),
       ]);
 
     const monthlyRevenue = revenueOverview.monthlyRevenue;
@@ -99,6 +121,12 @@ export async function GET() {
     }));
 
     return NextResponse.json({
+      dueInvoices: dueInvoices.map(({items,globalDiscount,dueDate,...rest}) => ({
+        ...rest, deadline: dueDate, totalTtc: computeDocumentTotalTtc({items,globalDiscount}),
+      })),
+      openQuotes: openQuotes.map(({items,globalDiscount,targetTotalTtc,validUntil,...rest}) => ({
+        ...rest, deadline: validUntil, totalTtc: computeDocumentTotalTtc({items,globalDiscount,targetTotalTtc}),
+      })),
       currentMonthRevenue,
       devisCount,
       unpaidInvoices,

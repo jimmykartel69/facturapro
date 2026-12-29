@@ -1,24 +1,28 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { CalendarDays, Download, TrendingUp } from 'lucide-react';
+import { CalendarDays, Download, TrendingUp, FileDown } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useApiQuery } from '@/hooks/use-api-query';
 import { formatCurrency } from '@/lib/helpers';
 import type { RevenueOverviewData } from '@/lib/types';
 
 const compactAmount = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 
-export function RevenueOverview({ initial }: { initial: RevenueOverviewData }) {
-  const [month, setMonth] = useState(0);
+type Period = {year:number;month:number};
+export function RevenueOverview({ initial, period, setPeriod }: {
+  initial: RevenueOverviewData;
+  period: Period | null;
+  setPeriod: (period:Period)=>void;
+}) {
+  const month = period?.month ?? 0;
   const [busy, setBusy] = useState('');
   const [failed, setFailed] = useState(false);
   const yearId = useId();
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+
   const [mode, setMode] = useState<'monthly' | 'cumulative'>('monthly');
-  const year = selectedYear ?? initial.year;
+  const year = period?.year ?? initial.year;
   const isCurrentYear = year === initial.year;
   // Reuse the initial dashboard response: no duplicate request for the current year.
   const history = useApiQuery<RevenueOverviewData>(`/api/dashboard/revenue?year=${year}`, !isCurrentYear);
@@ -54,48 +58,25 @@ export function RevenueOverview({ initial }: { initial: RevenueOverviewData }) {
     contentStyle={{ borderRadius: 8, border: `1px solid ${gridColor}`, background: 'var(--card)', color: 'var(--foreground)' }}
   />;
 
+  const selected = month ? data?.monthlyRevenue[month-1]?.revenue : data?.annualRevenue;
+  const best = data?.monthlyRevenue.reduce((a,b)=>a.revenue>=b.revenue?a:b);
   return (
-    <Card className="min-w-0">
-      <CardHeader className="gap-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <TrendingUp className="h-4 w-4" aria-hidden="true" />
-              Chiffre d&apos;affaires
-            </CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">Factures payées · TTC · année d&apos;émission</p>
-          </div>
+    <div id="revenue" className="grid min-w-0 scroll-mt-20 gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <section className="min-w-0 space-y-3 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 font-semibold"><TrendingUp size={18} className="text-primary"/>Chiffre d’affaires</h3>
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
             <label htmlFor={yearId} className="text-sm font-medium">Année</label>
-            <select id={yearId} value={year} onChange={event => setSelectedYear(Number(event.target.value))}
+            <select id={yearId} value={year} disabled={!!busy} onChange={event => setPeriod({year:Number(event.target.value),month})}
               className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-ring">
-              {initial.availableYears.map(value => <option key={value} value={value}>{value}{value === initial.currentYear ? ' · année en cours' : ''}</option>)}
+              {initial.availableYears.map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
-          <label className="mr-auto flex flex-wrap items-center gap-3 text-sm font-medium">
-            Compte rendu détaillé
-            <select className="h-9 rounded-md border bg-background px-2 text-sm" disabled={!!busy}
-              value={month} onChange={event => setMonth(Number(event.target.value))}>
-              <option value={0}>Année {year}</option>
-              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i+1}>
-                {new Date(year,i,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}
-              </option>)}
-            </select>
-          </label>
-          {(['pdf','csv'] as const).map(format =>
-            <Button key={format} size="sm" variant={format === 'pdf' ? 'default' : 'outline'}
-              disabled={!!busy} onClick={() => void download(format)}>
-              <Download aria-hidden="true" />
-              {busy === format ? 'Préparation…' : format === 'pdf' ? 'Télécharger PDF' : 'CSV (Excel)'}
-            </Button>)}
-          {failed && <p className="w-full text-sm text-destructive" role="alert">Échec du téléchargement. Vérifiez votre connexion et réessayez.</p>}
-        </div>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <div aria-live="polite" aria-atomic="true">
-            <p className="text-sm text-muted-foreground">CA annuel {year}</p>
+            <p className="text-sm text-muted-foreground">CA annuel TTC · par date d’émission</p>
             <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">{data ? formatCurrency(data.annualRevenue) : '—'}</p>
             <p className="mt-1 text-xs text-muted-foreground">{data ? `${data.paidInvoiceCount} facture${data.paidInvoiceCount > 1 ? 's' : ''} payée${data.paidInvoiceCount > 1 ? 's' : ''}` : 'Chargement de l’année…'}</p>
           </div>
@@ -104,37 +85,37 @@ export function RevenueOverview({ initial }: { initial: RevenueOverviewData }) {
             <Button size="sm" variant={cumulative ? 'default' : 'ghost'} aria-pressed={cumulative} onClick={() => setMode('cumulative')}>Cumul</Button>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4" aria-busy={!isCurrentYear && history.isFetching}>
+
+      <div className="space-y-4" aria-busy={!isCurrentYear && history.isFetching}>
         {!isCurrentYear && history.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-700">
           <span>Impossible de charger le chiffre d&apos;affaires de {year}.</span>
           <Button variant="outline" size="sm" onClick={() => { void history.refetch(); }}>Réessayer</Button>
         </div>}
-        {!data && !history.error && <p role="status" className="flex h-72 items-center justify-center text-sm text-muted-foreground">Chargement du chiffre d&apos;affaires…</p>}
+        {!data && !history.error && <p role="status" className="flex h-48 sm:h-52 items-center justify-center text-sm text-muted-foreground">Chargement du chiffre d&apos;affaires…</p>}
         {data && <>
           {data.paidInvoiceCount === 0 && <p className="text-sm text-muted-foreground">Aucune facture payée émise en {year}.</p>}
-          {data.paidInvoiceCount > 0 && <div className="h-72 w-full" role="img" aria-label={`${cumulative ? 'Cumul du chiffre d’affaires' : 'Chiffre d’affaires mensuel'} ${year}, total ${formatCurrency(data.annualRevenue)}. Détail accessible dans le tableau ci-dessous.`}>
+          {data.paidInvoiceCount > 0 && <div className="h-48 sm:h-52 w-full" role="img" aria-label={`${cumulative ? 'Cumul du chiffre d’affaires' : 'Chiffre d’affaires mensuel'} ${year}, total ${formatCurrency(data.annualRevenue)}. Détail accessible dans le tableau ci-dessous.`}>
             <ResponsiveContainer width="100%" height="100%">
               {cumulative ? (
                 <AreaChart data={data.monthlyRevenue} margin={{ left: 8, right: 8 }} accessibilityLayer>
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={gridColor} />
                   <XAxis dataKey="month" {...axis} />
-                  <YAxis {...axis} width={72} tickFormatter={value => `${compactAmount.format(value)} €`} />
+                  <YAxis {...axis} width={54} tickFormatter={value => `${compactAmount.format(value)} €`} />
                   {tooltip}
                   <Area type="monotone" dataKey="cumulativeRevenue" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.12} strokeWidth={2} isAnimationActive={false} />
                 </AreaChart>
               ) : (
                 <BarChart data={data.monthlyRevenue} margin={{ left: 8, right: 8 }} accessibilityLayer>
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={gridColor} />
                   <XAxis dataKey="month" {...axis} />
-                  <YAxis {...axis} width={72} tickFormatter={value => `${compactAmount.format(value)} €`} />
+                  <YAxis {...axis} width={54} tickFormatter={value => `${compactAmount.format(value)} €`} />
                   {tooltip}
-                  <Bar dataKey="revenue" fill="var(--primary)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar maxBarSize={50} dataKey="revenue" fill="var(--primary)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               )}
             </ResponsiveContainer>
           </div>}
-          <details className="rounded-lg border px-3 py-2 text-sm">
+          <details className="border-t pt-3 text-xs text-muted-foreground">
             <summary className="cursor-pointer font-medium">Voir les montants mois par mois</summary>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full tabular-nums">
@@ -145,7 +126,39 @@ export function RevenueOverview({ initial }: { initial: RevenueOverviewData }) {
             </div>
           </details>
         </>}
-      </CardContent>
-    </Card>
+      </div>
+      </section>
+      <aside id="report-panel" className="scroll-mt-20 min-w-0 space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+        <h3 className="flex items-center gap-2 font-semibold"><FileDown size={18} className="text-primary"/>Compte rendu détaillé</h3>
+        <div className="rounded-xl bg-sky-50 p-4 text-slate-900">
+          <label className="block text-xs font-medium text-slate-600">Période du rapport
+            <select className="mt-2 block h-10 w-full rounded-md border bg-white px-2 text-sm" disabled={!!busy}
+              value={month} onChange={event => setPeriod({year,month:Number(event.target.value)})}>
+              <option value={0}>Année {year}</option>
+              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i+1}>
+                {new Date(year,i,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}
+              </option>)}
+            </select>
+          </label>
+          <p className="mt-4 text-xs text-slate-600">CA TTC de la période</p>
+          <p aria-live="polite" className="text-2xl font-bold tracking-tight tabular-nums">{selected == null?'—':formatCurrency(selected)}</p>
+          <p className="mt-1 text-xs text-slate-600">Factures payées par date d’émission</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(['pdf','csv'] as const).map(format =>
+            <Button className="flex-1" key={format} size="sm" variant={format === 'pdf' ? 'default' : 'outline'}
+              disabled={!!busy} onClick={() => void download(format)}>
+              <Download aria-hidden="true" />
+              {busy === format ? 'Préparation…' : format === 'pdf' ? 'Télécharger PDF' : 'CSV (Excel)'}
+            </Button>)}
+          {failed && <p className="w-full text-sm text-destructive" role="alert">Échec du téléchargement. Vérifiez votre connexion et réessayez.</p>}
+        </div>
+        <div className="space-y-3 border-t pt-4 text-sm">
+          <h4 className="font-semibold">Repères de {year}</h4>
+          <div className="flex justify-between gap-2"><span className="text-muted-foreground">Moyenne par facture payée</span><strong>{data?.paidInvoiceCount?formatCurrency(data.annualRevenue/data.paidInvoiceCount):'—'}</strong></div>
+          <div className="flex justify-between gap-2"><span className="text-muted-foreground">Meilleur mois</span><strong>{best && best.revenue>0?best.month+' · '+formatCurrency(best.revenue):'—'}</strong></div>
+        </div>
+      </aside>
+    </div>
   );
 }
