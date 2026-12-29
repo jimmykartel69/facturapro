@@ -33,7 +33,7 @@ export function Toolbar({search,change,sort,order,kind,children}:{
         onChange={e=>change(e.target.value)} className="h-10 rounded-xl bg-card px-9"/>
       {search && <button className="absolute right-2 top-2 p-1" aria-label="Effacer la recherche" onClick={()=>change('')}><X size={16}/></button>}
     </div>
-    <div className="flex flex-wrap gap-1">{children}</div>
+    <div className="flex flex-wrap gap-1 empty:hidden">{children}</div>
     <label className="flex h-10 items-center gap-2 rounded-xl border bg-card px-3 text-sm shadow-xs">
       <ArrowDownWideNarrow size={16} className="text-primary"/>
       <select aria-label="Trier par" className="bg-card" value={sort} onChange={e=>order(e.target.value)}>
@@ -77,11 +77,11 @@ export function DocumentSummary({rows,bills}:{rows:Doc[];bills:boolean}) {
   return <Metrics items={[
     [bills?Wallet:FileText,'Total affiché TTC',total(rows),count(rows)+' · statuts affichés'],
     [CircleCheck,bills?'Payées':'Acceptés ou convertis',total(done),count(done)],
-    [Clock3,bills?'À encaisser':'Brouillons et envois',total(pending),count(pending)],
+    [Clock3,bills?'À encaisser':'Devis en cours',total(pending),count(pending)],
   ]}/>
 }
 
-const columns='grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 @min-[890px]:grid-cols-[minmax(0,1fr)_100px_125px_100px_126px_116px] sm:px-5';
+const columns='grid-cols-[minmax(0,1fr)_minmax(0,max-content)] items-center gap-3 px-4 py-4 @min-[890px]:grid-cols-[minmax(0,1fr)_100px_125px_100px_126px_116px] sm:px-5';
 
 export function DocumentRows<T extends Doc>({rows,bills,show,actions}:{
   rows:T[];bills:boolean;show:(id:string)=>void;actions:(row:T)=>ReactNode;
@@ -103,7 +103,8 @@ export function DocumentRows<T extends Doc>({rows,bills,show,actions}:{
         <button className="min-w-0 cursor-pointer text-left hover:text-primary" onClick={()=>show(d.id)}>
           <span className="block truncate text-sm font-semibold">{d.client.company||d.client.name}</span>
           {d.client.company && <span className="block truncate text-xs text-muted-foreground">{d.client.name}</span>}
-          <span className="block truncate text-xs text-primary">{d.number}{d.siteReference?' · '+d.siteReference:''}</span>
+          <span className="block text-xs font-medium text-primary">{d.number}</span>
+          {d.siteReference && <span title={d.siteReference} className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{d.siteReference}</span>}
         </button>
         <div className="col-span-2 flex gap-1 text-xs text-muted-foreground @min-[890px]:col-auto @min-[890px]:text-sm">
           <span className="@min-[890px]:hidden">Émission</span>{formatDate(d.issueDate)}
@@ -115,9 +116,9 @@ export function DocumentRows<T extends Doc>({rows,bills,show,actions}:{
         <span className={'w-fit justify-self-end rounded-full px-2.5 py-1 text-xs font-medium @min-[890px]:justify-self-start '+tone}>
           {bills && d.status==='sent'?'Envoyée':label}
         </span>
-        <div className="col-start-2 row-start-1 text-right text-sm font-bold tabular-nums @min-[890px]:col-auto @min-[890px]:row-auto">
+        <div className="col-start-2 row-start-1 max-w-32 text-right [overflow-wrap:anywhere] text-sm font-bold tabular-nums @min-[890px]:col-auto @min-[890px]:row-auto">
           {formatCurrency(computeDocumentTotalTtc(d))}
-          <span className="block text-xs font-normal text-muted-foreground">{d.globalDiscount>0?'Remise '+d.globalDiscount+' %':<span className="@min-[890px]:hidden">TTC</span>}</span>
+          <span className="block text-xs font-normal text-muted-foreground">{d.globalDiscount>0?'Remise '+d.globalDiscount.toLocaleString('fr-FR',{maximumFractionDigits:2})+' %':<span className="@min-[890px]:hidden">TTC</span>}</span>
         </div>
         <div className="col-span-2 flex justify-end gap-1 border-t pt-2 @min-[890px]:col-auto @min-[890px]:justify-start @min-[890px]:border-0 @min-[890px]:pt-0">{actions(d)}</div>
       </article>
