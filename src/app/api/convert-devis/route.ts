@@ -1,3 +1,4 @@
+import { defaultPayment } from '@/lib/document-payment';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { getCurrentUser } from '@/lib/session';
@@ -5,7 +6,7 @@ import { db } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(true);
     if (!user) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
     }
@@ -54,6 +55,7 @@ export async function POST(request: NextRequest) {
           dueDate,
           notes: devis.notes,
           siteReference: devis.siteReference,
+          paymentMethod: defaultPayment(devis.paymentMethod ?? user.paymentMethod),
           globalDiscount: devis.globalDiscount,
           items: {
             create: devis.items.map((item) => ({
