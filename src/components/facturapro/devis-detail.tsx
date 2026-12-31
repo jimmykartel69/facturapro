@@ -180,6 +180,7 @@ export function DevisDetail() {
             {devis.client.company || devis.client.name}
             {devis.client.company && devis.client.name && ` — ${devis.client.name}`}
           </p>
+          {devis.paymentMethod && <p className="text-sm text-muted-foreground">Règlement prévu · {devis.paymentMethod}</p>}
           {devis.siteReference && (
             <p className="text-sm mt-2 break-words">
               <span className="text-muted-foreground">Référence du chantier : </span>
