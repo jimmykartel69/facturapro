@@ -1,3 +1,4 @@
+import { siteReferenceSchema } from '@/lib/site-reference';
 import { isDocumentPayment } from '@/lib/document-payment';
 import {receiptSchema,writeReceipts} from '@/lib/receipt-write';
 import {net,valid,amount,type Ledger} from '@/lib/receipts';
@@ -163,6 +164,10 @@ export async function PUT(
       return NextResponse.json({ error: 'Corps de requête invalide' }, { status: 400 });
     }
 
+    const site = siteReferenceSchema.safeParse(body.siteReference);
+    if (!site.success) {
+      return NextResponse.json({ error: 'Référence du chantier invalide (120 caractères maximum).' }, { status: 400 });
+    }
     const requestedMethod = body.paymentMethod;
     if (requestedMethod !== undefined && !isDocumentPayment(requestedMethod)) {
       return NextResponse.json({ error: 'Choisissez Virement bancaire ou Espèces.' }, { status: 400 });
@@ -188,13 +193,13 @@ export async function PUT(
     const hasGlobalDiscount = body.globalDiscount !== undefined;
     const hasItems = body.items !== undefined;
 
-    if (!hasClientId && !hasStatus && !hasDueDate && !hasNotes && !hasGlobalDiscount && !hasItems && requestedMethod === undefined) {
+    if (!hasClientId && !hasStatus && !hasDueDate && !hasNotes && !hasGlobalDiscount && !hasItems && requestedMethod === undefined && body.siteReference === undefined) {
       return NextResponse.json({ error: 'Aucune donnée à mettre à jour' }, { status: 400 });
     }
 
     // An issued invoice is immutable except for legitimate payment/status changes.
     // Historical corrections must be performed through a credit note or correction document.
-    const hasDocumentChanges = hasClientId || hasDueDate || hasNotes || hasGlobalDiscount || hasItems || requestedMethod !== undefined;
+    const hasDocumentChanges = hasClientId || hasDueDate || hasNotes || hasGlobalDiscount || hasItems || requestedMethod !== undefined || body.siteReference !== undefined;
     if (!canEditInvoiceDocument(existing.status) && hasDocumentChanges) {
       return NextResponse.json(
         { error: 'Facture émise : contenu non modifiable. Créez un avoir ou une facture rectificative.' },
@@ -231,6 +236,7 @@ export async function PUT(
     // A concurrent draft update cannot change the issued document.
 
     const updateData: Prisma.InvoiceUpdateInput = {};
+    if (body.siteReference !== undefined) updateData.siteReference = site.data ?? null;
     if (requestedMethod !== undefined) updateData.paymentMethod = requestedMethod;
 
     if (hasClientId) {
@@ -299,7 +305,7 @@ export async function PUT(
           { status: 400 }
         );
       }
-      updateData.globalDiscount = round2(globalDiscount);
+      updateData.globalDiscount = globalDiscount;
     }
 
     let parsedItems: InvoiceItemInput[] | null = null;
