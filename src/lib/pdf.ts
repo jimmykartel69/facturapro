@@ -643,9 +643,19 @@ function drawHeader(ctx: Ctx): void {
   doc.font('Helvetica-Bold').fontSize(16).fillColor(C.primary).text(name, lx, ly, { width: leftW });
   ly += nameHeight + 4;
 
-  doc.font('Helvetica-Bold').fontSize(7.1).fillColor(C.accent);
-  doc.text('ÉLECTRICITÉ GÉNÉRALE • INSTALLATION • MAINTENANCE', lx, ly, { width: leftW });
-  ly += 12;
+  const director = clean(company.directorName);
+  if (director && director.toLocaleLowerCase('fr') !== name.toLocaleLowerCase('fr')) {
+    const height = measureText(doc, director, leftW, 'Helvetica-Bold', 9);
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(C.primary).text(director, lx, ly, { width: leftW });
+    ly += height + 3;
+  }
+
+  const title = clean(company.directorTitle).toLocaleUpperCase('fr');
+  if (title) {
+    const height = measureText(doc, title, leftW, 'Helvetica-Bold', 7.1);
+    doc.font('Helvetica-Bold').fontSize(7.1).fillColor(C.accent).text(title, lx, ly, { width: leftW });
+    ly += height + 4;
+  }
 
   const identityLines: string[] = [];
   if (clean(company.address)) identityLines.push(clean(company.address));
