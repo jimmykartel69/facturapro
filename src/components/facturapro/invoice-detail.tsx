@@ -1,5 +1,6 @@
 'use client';
 
+import { InvoiceSummary } from './invoice-summary';
 import {PaymentDialog} from './payment-dialog';
 import {fr,euro,type Entry} from '@/lib/receipts';
 import React, { useEffect, useRef, useState } from 'react';
@@ -35,7 +36,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { CgvVersionChoice } from '@/components/facturapro/cgv-version-choice';
 import { useAppStore } from '@/lib/store';
-import { formatDate, formatCurrency, getInvoiceStatusBadge, calculateTotals } from '@/lib/helpers';
+import { formatDate, formatCurrency, getInvoiceStatusBadge } from '@/lib/helpers';
 import type { Invoice, InvoiceStatus } from '@/lib/types';
 import { CreditNotesSection } from '@/components/facturapro/credit-notes-section';
 
@@ -46,6 +47,7 @@ export function InvoiceDetail() {
     setSelectedInvoiceId,
     updateInvoiceStatus,
     setEditingInvoiceId,
+    showInvoiceForm,
     deleteInvoice,
   } = useAppStore();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
@@ -57,9 +59,9 @@ export function InvoiceDetail() {
   const fetchIdRef = useRef(0);
 
   useEffect(() => {
-    if (!selectedInvoiceId) return;
+    if (!selectedInvoiceId || showInvoiceForm) return;
     const id = ++fetchIdRef.current;
-    fetch(`/api/invoices/${selectedInvoiceId}`)
+    fetch(`/api/invoices/${selectedInvoiceId}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
         if (id === fetchIdRef.current) {
@@ -75,7 +77,7 @@ export function InvoiceDetail() {
         }
       });
     return () => { fetchIdRef.current++; };
-  }, [selectedInvoiceId, setSelectedInvoiceId]);
+  }, [selectedInvoiceId, setSelectedInvoiceId, showInvoiceForm]);
 
   const handleStatus = async (status: InvoiceStatus) => {
     if (!selectedInvoiceId) return;
@@ -84,7 +86,7 @@ export function InvoiceDetail() {
     setActionLoading(null);
     if (err) alert(err);
     else {
-      fetch(`/api/invoices/${selectedInvoiceId}`)
+      fetch(`/api/invoices/${selectedInvoiceId}`, { cache: 'no-store' })
         .then((r) => r.json())
         .then((data) => { if (data.invoice) {setInvoice(data.invoice);setPayments(data.payments??null);} });
     }
@@ -92,7 +94,8 @@ export function InvoiceDetail() {
 
   const handlePdf = () => {
     if (!selectedInvoiceId) return;
-    window.open(`/api/invoices/${selectedInvoiceId}/pdf`, '_blank');
+    const preview = invoice?.status === 'draft' ? `?preview=${Date.now()}` : '';
+    window.open(`/api/invoices/${selectedInvoiceId}/pdf${preview}`, '_blank', 'noopener');
   };
   const handleDelete = async () => {
     if (!selectedInvoiceId) return;
@@ -120,9 +123,6 @@ export function InvoiceDetail() {
 
   const vatExempt = settings?.vatRegime === 'franchise';
   const priceLabel = vatExempt ? 'TTC' : 'HT';
-  const totals = calculateTotals(invoice.items.map((item) => ({ ...item, tvaRate: vatExempt ? 0 : item.tvaRate })));
-  const discountAmount = totals.totalTtc * (invoice.globalDiscount / 100);
-  const finalTotal = totals.totalTtc - discountAmount;
   const canEdit = invoice.status === 'draft';
 
   return (
@@ -250,7 +250,7 @@ export function InvoiceDetail() {
             <TableBody>
               {invoice.items.map((item, idx) => (
                 <TableRow key={idx}>
-                  <TableCell className="text-sm font-medium">{item.designation || item.description || '-'}</TableCell>
+                  <TableCell className="text-sm font-medium"><span className="mr-2 text-xs text-muted-foreground">{idx + 1}.</span>{item.designation || item.description || '-'}</TableCell>
                   <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">{item.description || '-'}</TableCell>
                   <TableCell className="text-right text-sm">{item.quantity}</TableCell>
                   <TableCell className="hidden sm:table-cell text-sm">{item.unit}</TableCell>
@@ -262,34 +262,17 @@ export function InvoiceDetail() {
             </TableBody>
           </Table>
           <Separator className="my-4" />
-          <div className="flex justify-end">
-            <div className="w-72 space-y-2">
-              <div className="flex justify-between text-sm"><span>{vatExempt ? 'Total TTC brut' : 'Total HT brut'}</span><span>{formatCurrency(totals.totalHt)}</span></div>
-              {!vatExempt && Object.entries(totals.tvaDetails).map(([rate, amount]) => (
-                <div key={rate} className="flex justify-between text-sm text-muted-foreground"><span>TVA {rate}%</span><span>{formatCurrency(amount)}</span></div>
-              ))}
-              <div className="flex justify-between text-sm"><span>{vatExempt ? 'TVA non applicable' : 'Total TVA'}</span><span>{formatCurrency(totals.totalTva)}</span></div>
-              <Separator />
-              <div className="flex justify-between text-sm font-semibold"><span>Total TTC</span><span>{formatCurrency(totals.totalTtc)}</span></div>
-              {invoice.globalDiscount > 0 && (
-                <div className="flex justify-between text-sm text-emerald-600"><span>Remise ({invoice.globalDiscount}%)</span><span>-{formatCurrency(discountAmount)}</span></div>
-              )}
-              <div className="flex justify-between text-lg font-bold"><span>Net à payer</span><span>{formatCurrency(finalTotal)}</span></div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {invoice.notes && <div className="min-w-0 rounded-xl bg-[#f1f6fc] p-3">
+              <h3 className="mb-2 text-sm font-bold text-[#103b86]">Notes de la facture</h3>
+              <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{invoice.notes}</p>
+            </div>}
+            <div className="md:col-start-2">
+              <InvoiceSummary items={invoice.items} discount={invoice.globalDiscount} exempt={vatExempt} />
             </div>
           </div>
         </CardContent>
       </Card>
-
-      {invoice.notes && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-muted-foreground">Notes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm whitespace-pre-wrap">{invoice.notes}</p>
-          </CardContent>
-        </Card>
-      )}
 
       <AlertDialog open={showDelete} onOpenChange={setShowDelete}>
         <AlertDialogContent>
