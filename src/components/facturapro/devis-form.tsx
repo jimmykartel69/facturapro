@@ -1,4 +1,5 @@
 'use client';
+import { defaultPayment, paymentOptions } from '@/lib/document-payment';
 
 import React, { useState } from 'react';
 import { Plus, Trash2, Loader2 } from 'lucide-react';
@@ -88,6 +89,8 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
   const d = new Date();
   d.setDate(d.getDate() + 30);
 
+  const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const paymentMethod = selectedPayment ?? defaultPayment(existing?.paymentMethod ?? settings?.paymentMethod);
   const [clientId, setClientId] = useState(() => existing?.clientId || '');
   const [items, setItems] = useState<DevisItem[]>(
     () => existing?.items.length
@@ -166,6 +169,7 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
     if (!clientId || items.length === 0 || linesInvalid || targetInvalid || issueDateInvalid) return;
     setLoading(true);
     const data = {
+      paymentMethod,
       clientId,
       siteReference: siteReference.trim() || null,
       items: items.map(({ lineType, designation, description, quantity, unit, unitPrice, tvaRate }) => ({
@@ -216,6 +220,15 @@ export function DevisForm({ editingDevisId }: DevisFormProps) {
                     {c.company ? `${c.company} - ${c.name}` : c.name}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="quote-payment">Mode de règlement *</Label>
+            <Select value={paymentMethod} onValueChange={setSelectedPayment} required>
+              <SelectTrigger id="quote-payment" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {paymentOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
