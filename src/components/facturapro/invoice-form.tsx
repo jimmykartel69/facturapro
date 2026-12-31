@@ -1,4 +1,5 @@
 'use client';
+import { defaultPayment, paymentOptions } from '@/lib/document-payment';
 
 import React, { useState } from 'react';
 import { Plus, Trash2, Loader2 } from 'lucide-react';
@@ -86,6 +87,8 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
   const d = new Date();
   d.setDate(d.getDate() + 30);
 
+  const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const paymentMethod = selectedPayment ?? defaultPayment(existing?.paymentMethod ?? settings?.paymentMethod);
   const [clientId, setClientId] = useState(() => existing?.clientId || '');
   const [items, setItems] = useState<InvoiceItem[]>(
     () => existing?.items.length
@@ -139,6 +142,7 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
     if (!clientId || items.length === 0 || linesInvalid) return;
     setLoading(true);
     const data = {
+      paymentMethod,
       clientId,
       items: items.map(({ lineType, designation, description, quantity, unit, unitPrice, tvaRate }) => ({
         lineType: lineType ?? 'service',
@@ -185,6 +189,15 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
                     {c.company ? `${c.company} - ${c.name}` : c.name}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="invoice-payment">Mode de règlement *</Label>
+            <Select value={paymentMethod} onValueChange={setSelectedPayment} required>
+              <SelectTrigger id="invoice-payment" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {paymentOptions.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
