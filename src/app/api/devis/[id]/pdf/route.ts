@@ -34,10 +34,14 @@ export async function GET(
       ? accepted ? await makeAcceptedQuotePdf(frozen.documentPdf, frozen) : Buffer.from(frozen.documentPdf)
       : await generateDevisPDF(devis, user);
 
+    // Identify saved draft revisions even when several downloads coexist.
+    const suffix = accepted ? '-accepte'
+      : !frozen && devis.status === 'draft' ? `-brouillon-${devis.updatedAt.getTime()}` : '';
+
     return new NextResponse(new Uint8Array(pdfBuffer), {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="devis-${devis.number}${accepted ? '-accepte' : ''}.pdf"`,
+        'Content-Disposition': `inline; filename="devis-${devis.number}${suffix}.pdf"`,
         'Content-Length': String(pdfBuffer.length),
         'Cache-Control': 'private, no-store',
       },
