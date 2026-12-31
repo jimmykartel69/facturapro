@@ -69,7 +69,7 @@ export function DevisDetail() {
   useEffect(() => {
     if (!selectedDevisId) return;
     const id = ++fetchIdRef.current;
-    fetch(`/api/devis/${selectedDevisId}`)
+    fetch(`/api/devis/${selectedDevisId}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
         if (id === fetchIdRef.current) {
@@ -128,11 +128,14 @@ export function DevisDetail() {
   };
   const handlePdf = () => {
     if (!selectedDevisId) return;
-    window.open(`/api/devis/${selectedDevisId}/pdf`, '_blank');
+    const preview = devis?.status === 'draft' && !devis.signatureLocked
+      ? `?preview=${Date.now()}`
+      : '';
+    window.open(`/api/devis/${selectedDevisId}/pdf${preview}`, '_blank', 'noopener');
   };
   const refetchDevis = () => {
     if (!selectedDevisId) return;
-    fetch(`/api/devis/${selectedDevisId}`)
+    fetch(`/api/devis/${selectedDevisId}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => { if (data.devis) setDevis(data.devis); });
   };
