@@ -24,7 +24,9 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { useAppStore } from '@/lib/store';
-import { formatCurrency, calculateTotals } from '@/lib/helpers';
+import { InvoiceSummary } from './invoice-summary';
+import { quoteGrossTtc, quoteDiscountRateForTarget } from '@/lib/devis-pricing';
+import { formatCurrency } from '@/lib/helpers';
 import type { Invoice, InvoiceItem } from '@/lib/types';
 import { validLinePrice, validBillingBalance } from '@/lib/billing-input';
 
@@ -130,16 +132,21 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
     setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const totals = calculateTotals(items.map((item) => ({ ...item, tvaRate: vatExempt ? 0 : item.tvaRate })));
+  const [target, setTarget] = useState('');
+  const [siteReference, setSiteReference] = useState(() => existing?.siteReference ?? '');
   const linesInvalid = items.some(item => !validLinePrice(item.lineType ?? 'service', item.unitPrice) || !(item.quantity > 0)) ||
     !validBillingBalance(items, vatExempt);
   const hasLineDiscount = items.some(item => item.lineType === 'discount');
-  const discountAmount = totals.totalTtc * (globalDiscount / 100);
-  const finalTotal = totals.totalTtc - discountAmount;
+  const baseTtc = quoteGrossTtc(items, vatExempt);
+  const targetAmount = Number(target.trim().replace(',', '.'));
+  const targetInvalid = !!target.trim() && (linesInvalid || baseTtc < 0 || !Number.isFinite(baseTtc) ||
+    !/^\d+(?:[.,]\d{1,2})?$/.test(target.trim()) || targetAmount > baseTtc + 0.000001);
+  const targetActive = !!target.trim() && !targetInvalid;
+  const effectiveDiscount = targetActive ? quoteDiscountRateForTarget(baseTtc, targetAmount) : globalDiscount;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientId || items.length === 0 || linesInvalid) return;
+    if (!clientId || items.length === 0 || linesInvalid || targetInvalid) return;
     setLoading(true);
     const data = {
       paymentMethod,
@@ -154,7 +161,8 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
         tvaRate: Number(tvaRate),
       })),
       notes: notes || null,
-      globalDiscount: Number(globalDiscount),
+      globalDiscount: effectiveDiscount,
+      siteReference: siteReference.trim() || null,
       dueDate: dueDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     };
     let err: string | null;
@@ -202,6 +210,11 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
             </Select>
           </div>
 
+          <div className="space-y-2">
+            <Label htmlFor="inv-site">Référence du chantier</Label>
+            <Input id="inv-site" maxLength={120} value={siteReference} onChange={e => setSiteReference(e.target.value)} />
+          </div>
+
           {/* Line items */}
           <div className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -216,7 +229,7 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
               {items.map((item, idx) => (
                 <div key={idx} className="border rounded-lg bg-muted/20 p-3 space-y-4 sm:p-4">
                   <div className="max-w-xs">
-                    <Label className="text-xs font-medium text-muted-foreground mb-1 block">Type de ligne</Label>
+                    <Label className="text-xs font-medium text-muted-foreground mb-1 block">Ligne n° {idx + 1} · Type</Label>
                     <Select value={item.lineType ?? 'service'} onValueChange={(v) => updateItem(idx, 'lineType', v)}>
                       <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -285,15 +298,15 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
                     </div>
                     <div className="min-w-0 md:col-span-2">
                       <Label className="text-xs font-medium text-muted-foreground mb-1 block">
-                        Prix unit. {priceLabel}
+                        {item.lineType === 'discount' ? 'Remise unitaire' : 'Prix unit.'} {priceLabel}
                       </Label>
                       <Input
                         type="number"
-                        min={item.lineType === 'discount' ? -1000000000 : 0}
-                        max={item.lineType === 'discount' ? -0.01 : 1000000000}
+                        min={item.lineType === 'discount' ? 0.01 : 0}
+                        max={1000000000}
                         step="0.01"
-                        value={item.unitPrice}
-                        onChange={(e) => updateItem(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
+                        value={item.lineType === 'discount' ? Math.abs(item.unitPrice) : item.unitPrice}
+                        onChange={(e) => updateItem(idx, 'unitPrice', item.lineType === 'discount' ? -Math.abs(Number(e.target.value) || 0) : Number(e.target.value) || 0)}
                         required
                       />
                     </div>
@@ -344,68 +357,36 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
 
           <Separator />
 
-          {/* Totals */}
-          <div className="bg-muted/50 rounded-lg p-4 space-y-2">
-            <div className="flex justify-between text-sm">
-              <span>{vatExempt ? 'Total TTC brut' : 'Total HT brut'}</span>
-              <span className="font-medium">{formatCurrency(totals.totalHt)}</span>
-            </div>
-            {!vatExempt && Object.entries(totals.tvaDetails).map(([rate, amount]) => (
-              <div key={rate} className="flex justify-between text-sm text-muted-foreground">
-                <span>TVA {rate}%</span>
-                <span>{formatCurrency(amount)}</span>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="inv-discount">Remise globale (%)</Label>
+                  <Input id="inv-discount" type="number" min="0" max="100" step="any"
+                    value={targetActive ? Number(effectiveDiscount.toFixed(5)) : globalDiscount}
+                    onChange={e => { setTarget(''); setGlobalDiscount(Number(e.target.value)); }} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="inv-target">Total TTC souhaité (€)</Label>
+                  <Input id="inv-target" inputMode="decimal" placeholder="Facultatif"
+                    value={target} onChange={e => setTarget(e.target.value)} aria-invalid={targetInvalid} />
+                </div>
               </div>
-            ))}
-            <div className="flex justify-between text-sm">
-              <span>{vatExempt ? 'TVA non applicable' : 'Total TVA'}</span>
-              <span>{formatCurrency(totals.totalTva)}</span>
-            </div>
-            <div className="flex justify-between text-sm font-semibold">
-              <span>Total TTC</span>
-              <span>{formatCurrency(totals.totalTtc)}</span>
-            </div>
-            <Separator />
-            {linesInvalid && <p role="alert" className="text-sm text-destructive">Vérifiez les montants : seules les remises peuvent être négatives et elles ne peuvent pas dépasser la base du même taux de TVA.</p>}
-            {hasLineDiscount && globalDiscount > 0 && <p role="status" className="text-sm text-muted-foreground">Une remise globale est également appliquée. Vérifiez que la remise commerciale n'est pas comptée deux fois.</p>}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                <Label className="text-sm whitespace-nowrap">Remise (%)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  value={globalDiscount}
-                  onChange={(e) => setGlobalDiscount(parseFloat(e.target.value) || 0)}
-                  className="w-24 h-8"
-                />
+              {targetInvalid && <p role="alert" className="text-sm text-destructive">Indiquez un montant entre 0 et {formatCurrency(baseTtc)}, avec deux décimales au maximum.</p>}
+              {hasLineDiscount && effectiveDiscount > 0 && <p role="status" className="text-xs text-muted-foreground">La remise globale s’applique après les remises par ligne.</p>}
+              <div className="space-y-2">
+                <Label htmlFor="inv-due">Date d’échéance</Label>
+                <Input id="inv-due" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} required />
               </div>
-              <span className="text-lg font-bold">{formatCurrency(finalTotal)}</span>
-            </div>
-          </div>
-
-          {/* Date + Notes */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="inv-due">Date d&apos;échéance</Label>
-              <Input
-                id="inv-due"
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                required
-              />
+              <div className="space-y-2 rounded-xl bg-[#f1f6fc] p-3 text-[#103b86]">
+                <Label htmlFor="inv-notes">Notes de la facture</Label>
+                <Textarea id="inv-notes" value={notes} onChange={e => setNotes(e.target.value)}
+                  placeholder="Conditions de règlement ou observations" className="min-h-20 resize-y bg-white text-slate-800" rows={3} />
+              </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="inv-notes">Notes / Conditions</Label>
-              <Textarea
-                id="inv-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ex: Paiement à réception de la facture..."
-                className="min-h-[38px] resize-none"
-                rows={1}
-              />
+              {linesInvalid ? <p role="alert" className="text-sm text-destructive">Vérifiez les lignes et les remises par taux de TVA.</p> :
+                <InvoiceSummary items={items} discount={effectiveDiscount} exempt={vatExempt} />}
             </div>
           </div>
 
@@ -413,7 +394,7 @@ export function InvoiceForm({ editingInvoiceId }: InvoiceFormProps) {
             <Button type="button" variant="outline" onClick={() => setShowInvoiceForm(false)}>
               Annuler
             </Button>
-            <Button type="submit" disabled={loading || !clientId || items.length === 0 || linesInvalid}>
+            <Button type="submit" disabled={loading || !clientId || items.length === 0 || linesInvalid || targetInvalid}>
               {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               {editingInvoiceId ? 'Mettre à jour' : 'Créer la facture'}
             </Button>
