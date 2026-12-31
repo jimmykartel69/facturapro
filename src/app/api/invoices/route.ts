@@ -1,3 +1,4 @@
+import { defaultPayment, isDocumentPayment } from '@/lib/document-payment';
 import { parsePagination } from '@/lib/pagination';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/session';
@@ -111,6 +112,7 @@ export async function GET(request: NextRequest) {
         items: {
           select: {
             designation: true,
+            description: true,
             lineType: true,
             quantity: true,
             unit: true,
@@ -131,12 +133,16 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(true);
     if (!user) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
     }
 
     const body = (await request.json()) as Record<string, unknown>;
+    const requestedMethod = body.paymentMethod;
+    if (requestedMethod !== undefined && !isDocumentPayment(requestedMethod)) {
+      return NextResponse.json({ error: 'Choisissez Virement bancaire ou Espèces.' }, { status: 400 });
+    }
     const clientId = String(body.clientId ?? '').trim();
     const notes = body.notes == null ? null : String(body.notes).trim();
     const dueDateRaw = body.dueDate == null ? null : String(body.dueDate);
@@ -191,14 +197,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Client non trouvé' }, { status: 404 });
     }
 
+    let paymentMethod = requestedMethod ?? defaultPayment(user.paymentMethod);
     if (devisIdRaw) {
       const devis = await db.devis.findFirst({
         where: { id: devisIdRaw, userId: user.id },
-        select: { id: true, clientId: true, status: true },
+        select: { id: true, clientId: true, status: true, paymentMethod: true },
       });
       if (!devis) {
         return NextResponse.json({ error: 'Devis non trouvé' }, { status: 404 });
       }
+      paymentMethod = defaultPayment(devis.paymentMethod ?? user.paymentMethod);
       if (devis.clientId !== clientId) {
         return NextResponse.json(
           { error: 'Le devis ne correspond pas au client sélectionné' },
@@ -228,6 +236,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: user.id,
           number: invoiceNumber,
+          paymentMethod,
           clientId,
           devisId: devisIdRaw || null,
           status: statusRaw,
