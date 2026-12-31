@@ -1,10 +1,10 @@
 {
   "name": "nextjs_tailwind_shadcn_ts",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build --webpack",
+    "build": "prisma generate && next build --webpack",
     "test": "node --experimental-strip-types --test",
     "start": "node .next/standalone/server.js",
     "lint": "eslint .",
