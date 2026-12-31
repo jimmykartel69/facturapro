@@ -1,3 +1,4 @@
+import { isDocumentPayment } from '@/lib/document-payment';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { getCurrentUser } from '@/lib/session';
@@ -53,6 +54,10 @@ export async function PUT(
 
     const { id } = await params;
     const body = await request.json();
+    const requestedMethod = body.paymentMethod;
+    if (requestedMethod !== undefined && !isDocumentPayment(requestedMethod)) {
+      return NextResponse.json({ error: 'Choisissez Virement bancaire ou Espèces.' }, { status: 400 });
+    }
     const referenceResult = siteReferenceSchema.safeParse(body.siteReference);
     if (!referenceResult.success) {
       return NextResponse.json(
@@ -155,6 +160,7 @@ export async function PUT(
     const devis = await db.devis.update({
       where: { id, userId: user.id, signatureLocked: false, status: body.issueDate !== undefined ? 'draft' : { not: 'converted' } },
       data: {
+        ...(requestedMethod !== undefined && { paymentMethod: requestedMethod }),
         ...(requestedIssueDate && { issueDate: requestedIssueDate }),
         ...(body.clientId !== undefined && { clientId: body.clientId }),
         ...(body.status !== undefined && { status: body.status }),
