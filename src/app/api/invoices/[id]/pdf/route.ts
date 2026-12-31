@@ -52,11 +52,12 @@ export async function GET(
       ? Buffer.from(archived.pdfBytes)
       : await generateInvoicePDF(invoice, user);
 
+    const revision = !archived && invoice.status === 'draft' ? `-brouillon-${invoice.updatedAt.getTime()}` : '';
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="facture-${invoice.number}.pdf"`,
+        'Content-Disposition': `inline; filename="facture-${invoice.number}${revision}.pdf"`,
         'Content-Length': String(pdfBuffer.length),
         'Cache-Control': 'private, no-store, no-cache, must-revalidate',
         'X-FacturaPro-Archive': archived ? 'immutable' : 'legacy-dynamic',
