@@ -1,5 +1,7 @@
 'use client';
 
+import appPackage from '../../../package.json';
+
 import React from 'react';
 import {
   LayoutDashboard,
@@ -50,7 +52,9 @@ export function Sidebar() {
           <Receipt className="w-5 h-5 text-white" />
         </div>
         {(sidebarOpen || mobileSidebarOpen) && (
-          <h1 className="text-lg font-bold text-white tracking-tight">FacturaPro</h1>
+          <h1 className="text-lg font-bold text-white tracking-tight">
+            FacturaPro <span className="ml-1 inline-block align-middle rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 tracking-normal bg-white/10 text-slate-200">v{appPackage.version}</span>
+          </h1>
         )}
       </div>
 
