@@ -1,3 +1,4 @@
+import { siteReferenceSchema } from '@/lib/site-reference';
 import { defaultPayment, isDocumentPayment } from '@/lib/document-payment';
 import { parsePagination } from '@/lib/pagination';
 import { NextRequest, NextResponse } from 'next/server';
@@ -139,6 +140,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = (await request.json()) as Record<string, unknown>;
+    const site = siteReferenceSchema.safeParse(body.siteReference);
+    if (!site.success) {
+      return NextResponse.json({ error: 'Référence du chantier invalide (120 caractères maximum).' }, { status: 400 });
+    }
     const requestedMethod = body.paymentMethod;
     if (requestedMethod !== undefined && !isDocumentPayment(requestedMethod)) {
       return NextResponse.json({ error: 'Choisissez Virement bancaire ou Espèces.' }, { status: 400 });
@@ -242,7 +247,8 @@ export async function POST(request: NextRequest) {
           status: statusRaw,
           dueDate: due,
           notes: notes || null,
-          globalDiscount: round2(globalDiscountRaw),
+          globalDiscount: globalDiscountRaw,
+          siteReference: site.data ?? null,
           items: {
             create: parsedItems.map((item) => ({
               lineType: item.lineType,
