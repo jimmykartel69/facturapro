@@ -142,6 +142,7 @@ export function InvoiceDetail() {
             {invoice.client.company || invoice.client.name}
             {invoice.client.company && invoice.client.name && ` — ${invoice.client.name}`}
           </p>
+          {invoice.paymentMethod && <p className="text-sm text-muted-foreground">Règlement prévu · {invoice.paymentMethod}</p>}
           {invoice.siteReference && (
             <p className="text-sm mt-2 break-words">
               <span className="text-muted-foreground">Référence du chantier : </span>
