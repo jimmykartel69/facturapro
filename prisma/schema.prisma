@@ -115,6 +115,7 @@ model Client {
 }
 
 model Devis {
+  paymentMethod String?
   siteReference String? @db.VarChar(120)
   id          String   @id @default(cuid())
   userId      String
@@ -160,6 +161,7 @@ model DevisItem {
 }
 
 model Invoice {
+  paymentMethod String?
   siteReference String? @db.VarChar(120)
   id          String   @id @default(cuid())
   userId      String
