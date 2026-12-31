@@ -1187,7 +1187,7 @@ function drawFirstPageSummary(ctx: Ctx): void {
 
 function drawIbanBlock(ctx: Ctx): void {
   const { doc, company } = ctx;
-  if (!clean(company.iban)) return;
+  if (clean(company.paymentMethod).toLowerCase() === 'espèces' || !clean(company.iban)) return;
 
   const h = 76;
   ensureSpace(ctx, h + 10);
@@ -1877,7 +1877,7 @@ export async function generateDevisPDF(
 ): Promise<Buffer> {
   const boundCgv = await cgvForPdf(user, devis.client, 'devis', devis.id);
   return buildDocument(
-    boundCgv.company,
+    { ...boundCgv.company, paymentMethod: devis.paymentMethod ?? boundCgv.company.paymentMethod },
     devis.client,
     devis.items,
     devis.globalDiscount || 0,
@@ -1900,7 +1900,7 @@ export async function generateInvoicePDF(
 ): Promise<Buffer> {
   const boundCgv = await cgvForPdf(user, invoice.client, 'invoice', invoice.id);
   return buildDocument(
-    boundCgv.company,
+    { ...boundCgv.company, paymentMethod: invoice.paymentMethod ?? boundCgv.company.paymentMethod },
     invoice.client,
     invoice.items,
     invoice.globalDiscount || 0,
