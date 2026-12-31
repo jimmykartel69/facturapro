@@ -1,3 +1,4 @@
+import { defaultPayment, isDocumentPayment } from '@/lib/document-payment';
 import { parsePagination } from '@/lib/pagination';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
@@ -48,6 +49,7 @@ export async function GET(request: NextRequest) {
         items: {
           select: {
             designation: true,
+            description: true,
             lineType: true,
             quantity: true,
             unit: true,
@@ -68,12 +70,16 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getCurrentUser();
+    const user = await getCurrentUser(true);
     if (!user) {
       return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
     }
 
     const body = await request.json();
+    const requestedMethod = body.paymentMethod;
+    if (requestedMethod !== undefined && !isDocumentPayment(requestedMethod)) {
+      return NextResponse.json({ error: 'Choisissez Virement bancaire ou Espèces.' }, { status: 400 });
+    }
     const referenceResult = siteReferenceSchema.safeParse(body.siteReference);
     if (!referenceResult.success) {
       return NextResponse.json(
@@ -133,6 +139,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: user.id,
           number: devisNumber,
+          paymentMethod: requestedMethod ?? defaultPayment(user.paymentMethod),
           clientId: String(clientId),
           status: status || 'draft',
           validUntil: validDate,
