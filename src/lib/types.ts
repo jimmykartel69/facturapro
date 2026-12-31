@@ -45,6 +45,7 @@ export interface DevisItem {
 }
 
 export interface Devis {
+  paymentMethod?: string | null;
   signatureLocked?: boolean;
   siteReference?: string | null;
   id: string;
@@ -74,6 +75,7 @@ export interface InvoiceItem {
 }
 
 export interface Invoice {
+  paymentMethod?: string | null;
   siteReference?: string | null;
   id: string;
   number: string;
