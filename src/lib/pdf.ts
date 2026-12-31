@@ -74,6 +74,8 @@ interface Ctx {
   doc: PDFDocument;
   y: number;
   pageNum: number;
+  firstPageBottom: number;
+  remainingNotes: Array<{ title: string; body: string }>;
   company: CompanyInfo;
   client: Client;
   ae: boolean;
@@ -611,7 +613,7 @@ function doNewPage(ctx: Ctx): void {
 }
 
 function ensureSpace(ctx: Ctx, needed: number, tableMode = false): void {
-  if (ctx.y + needed <= CONTENT_BOTTOM) return;
+  if (ctx.y + needed <= (ctx.pageNum === 1 ? ctx.firstPageBottom : CONTENT_BOTTOM)) return;
 
   doNewPage(ctx);
   if (tableMode) drawTableHeader(ctx, getColWidths(ctx.ae));
@@ -988,7 +990,8 @@ function drawTableRow(ctx: Ctx, item: BillingItem, cols: ColWidths, index: numbe
 function drawItemsTable(ctx: Ctx): void {
   const cols = getColWidths(ctx.ae);
 
-  ensureSpace(ctx, 32);
+  const first = ctx.items[0];
+  ensureSpace(ctx, 24 + (first ? rowHeight(ctx.doc, clean(first.designation), clean(first.description), cols.desc - 12) : 32));
   drawTableHeader(ctx, cols);
 
   if (ctx.items.length === 0) {
@@ -1067,60 +1070,70 @@ function drawSiteReference(ctx: Ctx): void {
   ctx.y += height + 10;
 }
 
-function drawNotesBlock(ctx: Ctx): void {
-  const notes: Array<{ title: string; body: string }> = [];
-  if (clean(ctx.documentNotes)) {
-    notes.push({
-      title: ctx.docType === 'devis' ? 'Notes du devis' : 'Notes de facture',
-      body: clean(ctx.documentNotes),
-    });
+function drawNotesBlock(ctx: Ctx, width: number, top: number, height: number): void {
+  const { doc } = ctx;
+  const blocks = width === CW ? ctx.remainingNotes : [
+    { title: ctx.docType === 'devis' ? 'Notes du devis' : 'Notes de facture', body: clean(ctx.documentNotes) },
+    { title: "Informations complémentaires de l'entreprise", body: clean(ctx.company.customNotes) },
+  ].filter(b => b.body);
+  let y = top;
+  for (const block of blocks) {
+    let body = block.body;
+    let title = block.title;
+    while (body) {
+      const room = top + height - y;
+      const textW = width - 16;
+      const heading = measureText(doc, title, textW, 'Helvetica-Bold', 8);
+      const size = (s: string) => 16 + heading + measureText(doc, s, textW, 'Helvetica', 7.3);
+      if (room < size(body)) {
+        // Continue long notes after the table without covering the reserved summary.
+        if (width < CW && room < 55) { ctx.remainingNotes.push({ title, body }); break; }
+        if (room < 55) { doNewPage(ctx); y = ctx.y; top = y; height = CONTENT_BOTTOM - top; continue; }
+      }
+      let end = body.length;
+      if (size(body) > room) {
+        let low = 1, high = end;
+        while (low < high) {
+          const mid = Math.ceil((low + high) / 2);
+          if (size(body.slice(0, mid)) <= room) low = mid;
+          else high = mid - 1;
+        }
+        end = Math.max(body.lastIndexOf(' ', low), body.lastIndexOf('\n', low));
+        if (end < low / 2) end = low;
+      }
+      const chunk = body.slice(0, end);
+      const h = size(chunk);
+      doc.roundedRect(MG, y, width, h, 5).fill('#F1F6FC');
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#123D88').text(title, MG + 8, y + 6, { width: textW });
+      doc.font('Helvetica').fontSize(7.3).fillColor(C.textSec).text(chunk, MG + 8, y + 9 + heading, { width: textW });
+      y += h + 5;
+      body = body.slice(end).trimStart();
+      title = block.title + ' (suite)';
+      if (body && width < CW) { ctx.remainingNotes.push({ title, body }); break; }
+    }
   }
-  if (clean(ctx.company.customNotes)) {
-    notes.push({
-      title: "Informations complémentaires de l'entreprise",
-      body: clean(ctx.company.customNotes),
-    });
-  }
-  if (notes.length === 0) return;
-
-  const pad = 12;
-  const width = CW - pad * 2;
-  let h = 20;
-  for (const block of notes) {
-    h += measureText(ctx.doc, block.title, width, 'Helvetica-Bold', 7.6);
-    h += 2;
-    h += measureText(ctx.doc, block.body, width, 'Helvetica', 7.3);
-    h += 8;
-  }
-
-  ensureSpace(ctx, h + 10);
-
-  ctx.doc.roundedRect(MG, ctx.y, CW, h, 6).fill(C.bgLight);
-  ctx.doc.roundedRect(MG, ctx.y, CW, h, 6).strokeColor(C.border).lineWidth(0.6).stroke();
-
-  let y = ctx.y + 10;
-  for (const block of notes) {
-    ctx.doc.font('Helvetica-Bold').fontSize(7.6).fillColor(C.primary);
-    ctx.doc.text(block.title, MG + pad, y, { width });
-    y += measureText(ctx.doc, block.title, width, 'Helvetica-Bold', 7.6) + 2;
-
-    ctx.doc.font('Helvetica').fontSize(7.3).fillColor(C.textSec);
-    ctx.doc.text(block.body, MG + pad, y, { width });
-    y += measureText(ctx.doc, block.body, width, 'Helvetica', 7.3) + 8;
-  }
-
-  ctx.y += h + 12;
+  if (width === CW) ctx.y = y + 4;
 }
 
-function drawTotals(ctx: Ctx): void {
+function drawFirstPageSummary(ctx: Ctx): void {
   const { doc, totals } = ctx;
-  const rows: Array<{ label: string; value: string }> = [
-    { label: ctx.ae ? 'Total TTC brut' : 'Total HT brut', value: fmtCur(totals.grossHt) },
-  ];
-
+  const discounts = ctx.items.flatMap((item, index) => {
+    const amount = toNum(item.quantity) * toNum(item.unitPrice);
+    return item.lineType === 'discount' && amount < 0 ? [{ line: index + 1, amount }] : [];
+  });
+  const lineTotal = discounts.reduce((sum, d) => sum + d.amount, 0);
+  // Pricing already includes negative lines. Only reconstruct the pre-discount display.
+  const rows = [{ label: ctx.ae ? 'Total TTC brut' : 'Total HT brut', value: fmtCur(totals.grossHt - lineTotal) }];
+  if (discounts.length > 4) {
+    rows.push({ label: `Remises commerciales (${discounts.length} lignes)`, value: fmtCur(lineTotal) });
+  } else {
+    for (const d of discounts) {
+      rows.push({ label: `Remise commerciale · ligne n° ${d.line}`, value: fmtCur(d.amount) });
+    }
+  }
   if (totals.discountAmount > 0) {
     rows.push({
-      label: `Remise (${fmtPercent(totals.discountRate)}%)`,
+      label: `Remise globale (${fmtPercent(totals.discountRate)}%)`,
       value: `- ${fmtCur(totals.discountAmount)}`,
     });
   }
@@ -1143,53 +1156,33 @@ function drawTotals(ctx: Ctx): void {
     });
   }
 
-  const boxW = CW * 0.46;
-  const x = MG + CW - boxW;
-  const rowH = 15;
-  const h = 20 + rows.length * rowH + 38;
 
-  ensureSpace(ctx, h + 10);
-
-  doc.roundedRect(x, ctx.y, boxW, h, 8).fill(C.white);
-  doc.roundedRect(x, ctx.y, boxW, h, 8).strokeColor(C.border).lineWidth(0.8).stroke();
-  doc.roundedRect(x + 1, ctx.y + 1, boxW - 2, 20, 7).fill(C.bgLight);
-
-  let y = ctx.y + 7;
-  doc.font('Helvetica-Bold').fontSize(8.3).fillColor(C.primary);
-  doc.text('RÉCAPITULATIF FINANCIER', x + 10, y, { width: boxW - 20 });
-  y += 19;
-
+  const blue = '#103B86', gold = '#FFBE0B';
+  const w = 239, x = MG + CW - w;
+  const rowH = Math.max(13, 61 / rows.length);
+  const h = 22 + rows.length * rowH + 39;
+  const top = CONTENT_BOTTOM - h;
+  ctx.firstPageBottom = top - 8;
+  doc.roundedRect(x, top, w, h, 6).fillAndStroke('#F3F7FD', '#D0DEEF');
+  doc.rect(x + 9, top + 6, 3, 9).fill(gold);
+  doc.font('Helvetica-Bold').fontSize(8.5).fillColor(blue)
+    .text('RÉCAPITULATIF FINANCIER', x + 17, top + 7, { width: w - 24 });
+  let y = top + 22;
   for (const row of rows) {
-    doc.font('Helvetica').fontSize(8).fillColor(C.textSec).text(row.label, x + 10, y, { width: boxW * 0.55 });
-    doc.font('Helvetica').fontSize(8).fillColor(C.text).text(row.value, x + boxW * 0.45, y, {
-      width: boxW * 0.55 - 12,
-      align: 'right',
-    });
+    const net = row.label.endsWith(' net');
+    doc.font(net ? 'Helvetica-Bold' : 'Helvetica').fontSize(8).fillColor(net ? blue : C.text);
+    doc.text(row.label, x + 10, y, { width: 140 });
+    doc.text(row.value, x + 151, y, { width: w - 161, align: 'right' });
     y += rowH;
   }
-
-  doc
-    .moveTo(x + 10, y + 2)
-    .lineTo(x + boxW - 10, y + 2)
-    .strokeColor(C.accentBorder)
-    .lineWidth(0.8)
-    .stroke();
-  y += 8;
-
-  doc.roundedRect(x + 10, y, boxW - 20, 26, 6).fill(C.accentSoft);
-  doc.roundedRect(x + 10, y, boxW - 20, 26, 6).strokeColor(C.accentBorder).lineWidth(0.7).stroke();
-  doc.font('Helvetica-Bold').fontSize(11).fillColor(C.accent);
-  doc.text('TOTAL TTC', x + 16, y + 7, { width: boxW * 0.45 });
-  doc.font('Helvetica-Bold').fontSize(14).fillColor(C.primary);
-  doc.text(fmtCur(totals.totalTtc), x + boxW * 0.45, y + 5, {
-    width: boxW * 0.55 - 16,
-    align: 'right',
-  });
-
-  doc.font('Helvetica').fontSize(6.8).fillColor(C.textSec);
-  doc.text('Montant net à payer', x + 16, y + 20, { width: boxW - 32 });
-
-  ctx.y += h + 12;
+  doc.roundedRect(x + 5, y + 2, w - 10, 32, 4).fill(blue);
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(C.white)
+    .text('TOTAL TTC', x + 14, y + 14, { width: 80 });
+  const price = fmtCur(totals.totalTtc);
+  doc.fontSize(14);
+  if (doc.widthOfString(price) > w - 112) doc.fontSize(10);
+  doc.fillColor(gold).text(price, x + 97, y + 12, { width: w - 112, align: 'right' });
+  drawNotesBlock(ctx, CW - w - 10, top, h);
 }
 
 function drawIbanBlock(ctx: Ctx): void {
@@ -1824,6 +1817,8 @@ function buildDocument(
         doc,
         y: MG,
         pageNum: 1,
+        firstPageBottom: CONTENT_BOTTOM,
+        remainingNotes: [],
         company,
         client,
         ae,
@@ -1843,6 +1838,7 @@ function buildDocument(
       };
 
       drawAccentBar(ctx);
+      drawFirstPageSummary(ctx);
       drawHeader(ctx);
 
       ctx.y += 2;
@@ -1853,8 +1849,8 @@ function buildDocument(
       drawEarlyExecutionRequest(ctx);
       drawSiteReference(ctx);
       drawItemsTable(ctx);
-      drawNotesBlock(ctx);
-      drawTotals(ctx);
+      if (ctx.pageNum === 1) doNewPage(ctx);
+      if (ctx.remainingNotes.length) drawNotesBlock(ctx, CW, ctx.y, CONTENT_BOTTOM - ctx.y);
       drawIbanBlock(ctx);
       drawConditions(ctx);
       // The versioned QR is contractual: place it before signature instead of
