@@ -1,4 +1,5 @@
 'use client';
+import { receiptMethod } from '@/lib/document-payment';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogHeader} from '@/components/ui/dialog';
@@ -17,7 +18,7 @@ export function PaymentDialog({invoice,payments,close,saved}:{
   const ht=net(invoice);
   const [lines,setLines]=useState(()=>{
     const list=payments.rows.map(r=>({date:r.date,method:r.method||'',sales:euro(r.sales),services:euro(r.services)}));
-    if(amount(payments.rows)<ht)list.push({date:'',method:'',sales:'',services:''});
+    if(amount(payments.rows)<ht)list.push({date:'',method:receiptMethod(invoice.paymentMethod),sales:'',services:''});
     return list;
   });
   const [error,setError]=useState('');
