@@ -1,5 +1,7 @@
 'use client';
 
+import appPackage from '../../package.json';
+
 import { useShallow } from 'zustand/react/shallow';
 
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -226,7 +228,9 @@ function AuthenticatedApp() {
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setMobileSidebarOpen(true)}>
             <Menu className="w-5 h-5" />
           </Button>
-          <h1 className="font-bold text-[#1a1a2e]">FacturaPro</h1>
+          <h1 className="font-bold text-[#1a1a2e]">
+            FacturaPro <span className="ml-1 inline-block align-middle rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 tracking-normal bg-slate-100 text-slate-600">v{appPackage.version}</span>
+          </h1>
         </header>
 
         <div className="p-4 sm:p-6 lg:p-8 pt-20 lg:pt-8">
